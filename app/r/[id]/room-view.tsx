@@ -15,7 +15,15 @@ import { TimeHeatmap } from "@/components/time-heatmap";
 import { Toast, useToast } from "@/components/toast";
 import { NICKNAME_MAX, type CharacterId } from "@/lib/constants";
 import { formatKoreanDate } from "@/lib/date";
-import { currentStage, fetchRoom, joinRoom, updateMyCharacter, type Participant, type Room } from "@/lib/room";
+import {
+  currentStage,
+  fetchRoom,
+  joinRoom,
+  updateMyCharacter,
+  type Participant,
+  type Room,
+  type SlotSummary,
+} from "@/lib/room";
 import { ensureSignedIn } from "@/lib/supabase/client";
 import { errorMessage } from "@/lib/errors";
 
@@ -25,7 +33,7 @@ type State =
   | { kind: "loading" }
   | { kind: "not-found" }
   | { kind: "error" }
-  | { kind: "ready"; room: Room; participants: Participant[]; userId: string };
+  | { kind: "ready"; room: Room; participants: Participant[]; slots: SlotSummary[]; userId: string };
 
 export function RoomView({ params }: { params: Promise<{ id: string }> }) {
   const { id: roomId } = use(params);
@@ -90,7 +98,8 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const { room, participants, userId } = state;
+  const { room, participants, slots, userId } = state;
+  const stage = currentStage(room, slots);
   const me = participants.find((p) => p.user_id === userId) ?? null;
   const isHost = me?.role === "host";
   // 제안자 탭: 직접 고르기 전에는 내 시간을 냈으면 겹치는 시간, 아니면 내 시간을 먼저 보여준다
@@ -145,7 +154,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
       {me ? (
         <>
           <div className="pt-2">
-            <StageIndicator current={currentStage(room)} />
+            <StageIndicator current={stage} />
           </div>
           <main className="flex flex-1 flex-col">
             {justJoined && (
@@ -164,7 +173,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
               </section>
             )}
 
-            {currentStage(room) === "time" ? (
+            {stage === "time" ? (
               <>
                 {isHost && (
                   // 제안자만: 내 시간 고르기(화면 3) ↔ 겹치는 시간 보고 확정(화면 4)
@@ -219,7 +228,21 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               </>
             ) : (
-              <CourseBoard room={room} me={me} participants={participants} onToast={toast.show} />
+              <>
+                {/* TODO: 화면 8 (타임라인 + 지도)이 당일 코스 단계에 들어온다. 그 전까지는 코스 칸을 그대로 보여준다 */}
+                {stage === "day" && (
+                  <p className="mx-gutter mt-6 rounded-md bg-primary-subtle px-4 py-3 text-body2 font-semibold text-primary">
+                    코스가 완성됐어요
+                  </p>
+                )}
+                <CourseBoard
+                  room={room}
+                  me={me}
+                  participants={participants}
+                  onToast={toast.show}
+                  onChanged={load}
+                />
+              </>
             )}
           </main>
           {sheetOpen && (

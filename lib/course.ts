@@ -21,13 +21,15 @@ export type CourseData = {
   folded: CourseSlot[];
   /** 칸 id → 후보 목록 (먼저 제안한 순) */
   places: Map<string, Place[]>;
+  /** 후보 id → 콕 목록 (먼저 콕한 순) */
+  votes: Map<string, Vote[]>;
 };
 
 const byOrder = (a: CourseSlot, b: CourseSlot) => a.position - b.position || a.created_at.localeCompare(b.created_at);
 
 export async function fetchCourse(roomId: string): Promise<CourseData> {
   const supabase = getSupabase();
-  const [slotsRes, placesRes] = await Promise.all([
+  const [slotsRes, placesRes, votes] = await Promise.all([
     supabase
       .from("course_slots")
       .select("id, kind, name, position, is_folded, duration_minutes, confirmed_place_id, created_at")
@@ -39,6 +41,7 @@ export async function fetchCourse(roomId: string): Promise<CourseData> {
       .eq("room_id", roomId)
       .order("created_at", { ascending: true })
       .returns<Place[]>(),
+    fetchVotes(roomId),
   ]);
   if (slotsRes.error) throw slotsRes.error;
   if (placesRes.error) throw placesRes.error;
@@ -49,6 +52,7 @@ export async function fetchCourse(roomId: string): Promise<CourseData> {
     visible: slots.filter((s) => !s.is_folded).sort(byOrder),
     folded: slots.filter((s) => s.is_folded).sort(byOrder),
     places,
+    votes,
   };
 }
 
@@ -85,5 +89,46 @@ export async function setSlotFolded(slotId: string, course: CourseData, folded: 
 
 export async function moveSlot(slotId: string, direction: -1 | 1) {
   const { error } = await getSupabase().rpc("move_course_slot", { p_slot_id: slotId, p_direction: direction });
+  if (error) throw error;
+}
+
+export type Vote = { place_id: string; participant_id: string; created_at: string };
+
+export async function fetchVotes(roomId: string): Promise<Map<string, Vote[]>> {
+  const { data, error } = await getSupabase()
+    .from("votes")
+    .select("place_id, participant_id, created_at")
+    .eq("room_id", roomId)
+    .order("created_at", { ascending: true })
+    .returns<Vote[]>();
+  if (error) throw error;
+  const map = new Map<string, Vote[]>();
+  (data ?? []).forEach((v) => map.set(v.place_id, [...(map.get(v.place_id) ?? []), v]));
+  return map;
+}
+
+export async function addVote(roomId: string, placeId: string, participantId: string) {
+  const { error } = await getSupabase()
+    .from("votes")
+    .insert({ room_id: roomId, place_id: placeId, participant_id: participantId });
+  if (error) throw error;
+}
+
+export async function removeVote(placeId: string, participantId: string) {
+  const { error } = await getSupabase()
+    .from("votes")
+    .delete()
+    .eq("place_id", placeId)
+    .eq("participant_id", participantId);
+  if (error) throw error;
+}
+
+export async function confirmSlot(slotId: string, placeId: string) {
+  const { error } = await getSupabase().rpc("confirm_slot", { p_slot_id: slotId, p_place_id: placeId });
+  if (error) throw error;
+}
+
+export async function unconfirmSlot(slotId: string) {
+  const { error } = await getSupabase().rpc("unconfirm_slot", { p_slot_id: slotId });
   if (error) throw error;
 }

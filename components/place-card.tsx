@@ -1,29 +1,70 @@
 "use client";
 
-// 장소 후보 카드 (DESIGN 7-4). 투표자 줄과 "콕" 버튼은 화면 7에서 아래쪽에 붙는다.
+// 장소 후보 카드 (DESIGN 7-4) + 투표자 줄(7-9 겹쳐 놓기) + 콕 버튼(7-10)
 import { useEffect, useRef, useState } from "react";
-import { Link as LinkIcon, MapPin, Trash2 } from "lucide-react";
+import { CircleCheck, Link as LinkIcon, MapPin, Trash2 } from "lucide-react";
 import { CharacterSticker } from "@/components/character-sticker";
 import { linkDomain, safeUrl, type Place } from "@/lib/places";
 import type { Participant } from "@/lib/room";
 
 const BUBBLE_MS = 1500; // 닉네임 말풍선 1.5초 (DESIGN 7-9)
+const MAX_VOTER_STICKERS = 4; // 투표자 줄 최대 4개 + "+N" (DESIGN 7-9)
+
+export type CardState = "open" | "confirmed" | "not-chosen";
 
 export function PlaceCard({
   place,
   proposer,
   canDelete,
   onDelete,
+  me,
+  voters,
+  votedByMe,
+  state,
+  canVote,
+  stampMine,
+  voteBusy,
+  onToggleVote,
+  onShowVoters,
 }: {
   place: Place;
   proposer: Participant | undefined;
   canDelete: boolean;
   onDelete: () => void;
+  me: Participant;
+  /** 콕한 사람들 (내 스티커가 맨 앞, 나머지는 먼저 콕한 순) */
+  voters: Participant[];
+  votedByMe: boolean;
+  state: CardState;
+  /** 접지 않고 확정 안 된 칸일 때만 콕할 수 있다 */
+  canVote: boolean;
+  /** 방금 콕했으면 내 스티커를 찍힘 모션으로 */
+  stampMine: boolean;
+  voteBusy: boolean;
+  onToggleVote: () => void;
+  onShowVoters: () => void;
 }) {
   const url = safeUrl(place.external_url);
+  const shown = voters.slice(0, MAX_VOTER_STICKERS);
+  const more = voters.length - shown.length;
+
+  const frame =
+    state === "confirmed"
+      ? "ring-2 ring-primary"
+      : state === "not-chosen"
+        ? "opacity-50"
+        : votedByMe
+          ? "place-card--voted"
+          : "";
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card">
+    <article className={`flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card ${frame}`}>
+      {state === "confirmed" && (
+        <span className="flex items-center gap-1 self-start rounded-full bg-primary px-2 py-1 text-caption font-semibold text-white">
+          <CircleCheck size={16} aria-hidden />
+          확정
+        </span>
+      )}
       <div className="flex items-start gap-3">
         {proposer && <ProposerSticker proposer={proposer} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -66,7 +107,71 @@ export function PlaceCard({
           </button>
         )}
       </div>
+
+      <div className="flex items-center justify-between gap-3">
+        {voters.length === 0 ? (
+          <p className="text-caption text-text-tertiary">아직 콕한 사람이 없어요</p>
+        ) : (
+          <button
+            type="button"
+            onClick={onShowVoters}
+            aria-label={`콕한 사람 ${voters.length}명 보기`}
+            className="-ml-1 flex min-h-touch items-center gap-2 rounded-md pl-1"
+          >
+            <span className="flex items-center">
+              {shown.map((p, i) => (
+                <CharacterSticker
+                  key={p.id}
+                  characterId={p.character_id}
+                  participantId={p.id}
+                  nickname={p.nickname}
+                  size="s"
+                  stamp={stampMine && p.id === me.id}
+                  className={i > 0 ? "-ml-2" : ""}
+                />
+              ))}
+              {more > 0 && (
+                <span className="-ml-2 flex size-sticker-s items-center justify-center rounded-full border-2 border-white bg-gray-100 text-caption text-text-secondary tabular-nums">
+                  +{more}
+                </span>
+              )}
+            </span>
+            <span className="text-caption text-text-secondary tabular-nums">{voters.length}명</span>
+          </button>
+        )}
+        <KokButton me={me} pressed={votedByMe} disabled={!canVote || voteBusy} onClick={onToggleVote} />
+      </div>
     </article>
+  );
+}
+
+/** "콕" 투표 버튼 (DESIGN 7-10). 찍으면 버튼 안에 내 캐릭터가 붙어 색만으로 상태를 구분하지 않는다 */
+function KokButton({
+  me,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  me: Participant;
+  pressed: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      aria-label={pressed ? "콕 취소하기" : "이 장소 콕 찍기"}
+      disabled={disabled}
+      onClick={onClick}
+      className={[
+        "flex h-touch min-w-kok-min shrink-0 items-center justify-center gap-1 rounded-full border px-4 text-body2 font-semibold",
+        pressed ? "border-purple-500 bg-primary-subtle text-primary" : "border-border bg-white text-text-secondary",
+        "disabled:cursor-not-allowed disabled:border-transparent disabled:bg-disabled-bg disabled:text-text-disabled",
+      ].join(" ")}
+    >
+      {pressed && <CharacterSticker characterId={me.character_id} participantId={me.id} nickname="" size="s" />}콕
+    </button>
   );
 }
 

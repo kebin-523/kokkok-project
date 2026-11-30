@@ -31,18 +31,30 @@ export const STAGES: { id: Stage; label: string }[] = [
 ];
 
 /** 현재 단계는 저장하지 않고 계산한다 (DB.md 6장) */
-export function currentStage(room: Room): Stage {
+/** 단계 계산에 필요한 칸 요약 */
+export type SlotSummary = { is_folded: boolean; confirmed_place_id: string | null };
+
+/**
+ * 현재 단계는 저장하지 않고 계산한다 (DB.md 6장)
+ * - 시간 미확정 → 시간 정하기
+ * - 접지 않은 칸이 1개 이상이고 모두 확정 → 당일 코스 (2026-12-01 결정 · DB.md 10장 #10)
+ * - 그 밖 → 장소 정하기
+ */
+export function currentStage(room: Room, slots: SlotSummary[]): Stage {
   if (!room.confirmed_date) return "time";
-  // TODO(확인 필요): "당일 코스"로 넘어가는 조건 (DB.md 10장 #10). 정해질 때까지 장소 정하기로 둔다
+  const visible = slots.filter((s) => !s.is_folded);
+  if (visible.length > 0 && visible.every((s) => s.confirmed_place_id)) return "day";
   return "place";
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function fetchRoom(roomId: string): Promise<{ room: Room; participants: Participant[] } | null> {
+export async function fetchRoom(
+  roomId: string,
+): Promise<{ room: Room; participants: Participant[]; slots: SlotSummary[] } | null> {
   if (!UUID_RE.test(roomId)) return null;
   const supabase = getSupabase();
-  const [roomRes, peopleRes] = await Promise.all([
+  const [roomRes, peopleRes, slotsRes] = await Promise.all([
     supabase
       .from("rooms")
       .select("id, name, date_start, date_end, confirmed_date, confirmed_chip, confirmed_start_time")
@@ -54,11 +66,14 @@ export async function fetchRoom(roomId: string): Promise<{ room: Room; participa
       .eq("room_id", roomId)
       .order("created_at", { ascending: true })
       .returns<Participant[]>(),
+    // 참여자가 아니면 RLS 때문에 빈 목록이 온다 (입장 전에는 단계 계산에 칸이 필요 없음)
+    supabase.from("course_slots").select("is_folded, confirmed_place_id").eq("room_id", roomId).returns<SlotSummary[]>(),
   ]);
   if (roomRes.error) throw roomRes.error;
   if (peopleRes.error) throw peopleRes.error;
+  if (slotsRes.error) throw slotsRes.error;
   if (!roomRes.data) return null;
-  return { room: roomRes.data, participants: peopleRes.data ?? [] };
+  return { room: roomRes.data, participants: peopleRes.data ?? [], slots: slotsRes.data ?? [] };
 }
 
 export async function joinRoom(roomId: string, nickname: string) {

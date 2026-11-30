@@ -1,6 +1,6 @@
 "use client";
 
-// 화면 5. 코스 칸 — PRD 7-3, DESIGN 7-5 CourseSlot
+// 화면 5~7. 코스 칸 + 후보 + 콕 + 칸별 확정 — PRD 7-3, DESIGN 7-4·7-5·7-10
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  CircleCheck,
   Clock,
   GripVertical,
   Plus,
@@ -15,20 +16,26 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { Button } from "@/components/button";
+import { CharacterSticker } from "@/components/character-sticker";
 import {
   SLOT_NAME_MAX,
   addSlot,
+  addVote,
+  confirmSlot,
   deleteSlot,
   fetchCourse,
   moveSlot,
+  removeVote,
   setSlotFolded,
+  unconfirmSlot,
   type CourseData,
   type CourseSlot,
+  type Vote,
 } from "@/lib/course";
 import { formatKoreanDate, formatKoreanTime } from "@/lib/date";
 import { deletePlace, type Place } from "@/lib/places";
 import type { Participant, Room } from "@/lib/room";
-import { PlaceCard } from "@/components/place-card";
+import { PlaceCard, type CardState } from "@/components/place-card";
 import { ProposeSheet } from "@/components/propose-sheet";
 
 export function CourseBoard({
@@ -36,13 +43,20 @@ export function CourseBoard({
   me,
   participants,
   onToast,
+  onChanged,
 }: {
   room: Room;
   me: Participant;
   participants: Participant[];
   onToast: (message: string) => void;
+  /** 칸 확정처럼 방 단계가 바뀔 수 있는 변경 뒤에 방 전체를 다시 불러온다 */
+  onChanged: () => Promise<void>;
 }) {
   const isHost = me.role === "host";
+  const [votingIds, setVotingIds] = useState<Set<string>>(new Set());
+  const [stampPlaceId, setStampPlaceId] = useState<string | null>(null);
+  const [votersOf, setVotersOf] = useState<Place | null>(null);
+  const [confirming, setConfirming] = useState<CourseSlot | null>(null);
   const [proposing, setProposing] = useState<CourseSlot | null>(null);
   const [deletingPlace, setDeletingPlace] = useState<Place | null>(null);
   const [course, setCourse] = useState<CourseData | null>(null);
@@ -82,12 +96,54 @@ export function CourseBoard({
     try {
       await action();
       await reload();
+      await onChanged();
       if (done) onToast(done);
     } catch (err) {
       console.error("[course] edit", err);
       onToast("바꾸지 못했어요. 잠시 후 다시 시도해 주세요");
     } finally {
       setBusy(false);
+    }
+  }
+
+  const byId = new Map(participants.map((p) => [p.id, p]));
+
+  /** 투표자 목록: 내 스티커를 맨 앞, 나머지는 먼저 콕한 순 (DESIGN 7-9) */
+  function votersFor(placeId: string): Participant[] {
+    const list = (course?.votes.get(placeId) ?? [])
+      .map((v) => byId.get(v.participant_id))
+      .filter((p): p is Participant => Boolean(p));
+    return [...list.filter((p) => p.id === me.id), ...list.filter((p) => p.id !== me.id)];
+  }
+
+  // 콕 / 콕 취소: 화면을 먼저 바꾸고 저장한다. 실패하면 되돌린다
+  async function toggleVote(place: Place) {
+    if (!course || votingIds.has(place.id)) return;
+    const current = course.votes.get(place.id) ?? [];
+    const mine = current.some((v) => v.participant_id === me.id);
+    const next: Vote[] = mine
+      ? current.filter((v) => v.participant_id !== me.id)
+      : [...current, { place_id: place.id, participant_id: me.id, created_at: new Date().toISOString() }];
+    const apply = (list: Vote[]) =>
+      setCourse((c) => (c ? { ...c, votes: new Map(c.votes).set(place.id, list) } : c));
+
+    apply(next);
+    setStampPlaceId(mine ? null : place.id);
+    setVotingIds((s) => new Set(s).add(place.id));
+    try {
+      if (mine) await removeVote(place.id, me.id);
+      else await addVote(room.id, place.id, me.id);
+    } catch (err) {
+      console.error("[course] vote", err);
+      apply(current);
+      onToast(mine ? "콕을 취소하지 못했어요. 다시 시도해 주세요" : "콕하지 못했어요. 다시 시도해 주세요");
+      void reload();
+    } finally {
+      setVotingIds((s) => {
+        const n = new Set(s);
+        n.delete(place.id);
+        return n;
+      });
     }
   }
 
@@ -112,6 +168,11 @@ export function CourseBoard({
           </p>
         )}
         <p className="text-body2 text-text-secondary">칸마다 가고 싶은 곳을 제안하고 콕 찍어요.</p>
+        {course && course.visible.length > 0 && (
+          <p className="text-caption text-text-tertiary tabular-nums">
+            확정한 칸 {course.visible.filter((s) => s.confirmed_place_id).length}/{course.visible.length}
+          </p>
+        )}
       </div>
 
       {reordering && (
@@ -142,6 +203,14 @@ export function CourseBoard({
                     places={course.places.get(slot.id) ?? []}
                     participants={participants}
                     myId={me.id}
+                    me={me}
+                    votersFor={votersFor}
+                    votingIds={votingIds}
+                    stampPlaceId={stampPlaceId}
+                    onToggleVote={toggleVote}
+                    onShowVoters={setVotersOf}
+                    onConfirm={() => setConfirming(slot)}
+                    onUnconfirm={() => run(() => unconfirmSlot(slot.id), "확정을 취소했어요")}
                     onPropose={() => setProposing(slot)}
                     onDeletePlace={setDeletingPlace}
                     isHost={isHost}
@@ -243,6 +312,38 @@ export function CourseBoard({
         />
       )}
 
+      {votersOf && (
+        <BottomSheet title={`콕한 사람 ${votersFor(votersOf.id).length}명`} onClose={() => setVotersOf(null)}>
+          <ul className="flex flex-col gap-3">
+            {votersFor(votersOf.id).map((p) => (
+              <li key={p.id} className="flex items-center gap-3 text-body1">
+                <CharacterSticker characterId={p.character_id} participantId={p.id} nickname={p.nickname} size="m" />
+                {p.nickname}
+                {p.id === me.id && (
+                  <span className="rounded-full bg-primary-subtle px-2 text-caption text-primary">나</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </BottomSheet>
+      )}
+
+      {confirming && course && (
+        <ConfirmSlotSheet
+          slot={confirming}
+          places={course.places.get(confirming.id) ?? []}
+          voteCount={(id) => course.votes.get(id)?.length ?? 0}
+          busy={busy}
+          onClose={() => setConfirming(null)}
+          onConfirm={(placeId) =>
+            run(async () => {
+              await confirmSlot(confirming.id, placeId);
+              setConfirming(null);
+            }, "칸을 확정했어요")
+          }
+        />
+      )}
+
       {deletingPlace && (
         <BottomSheet
           title="후보를 지울까요?"
@@ -310,8 +411,16 @@ function SlotSection({
   places,
   participants,
   myId,
+  me,
+  votersFor,
+  votingIds,
+  stampPlaceId,
   onPropose,
   onDeletePlace,
+  onToggleVote,
+  onShowVoters,
+  onConfirm,
+  onUnconfirm,
 }: {
   slot: CourseSlot;
   isHost: boolean;
@@ -326,52 +435,94 @@ function SlotSection({
   places: Place[];
   participants: Participant[];
   myId: string;
+  me: Participant;
+  votersFor: (placeId: string) => Participant[];
+  votingIds: Set<string>;
+  stampPlaceId: string | null;
   onPropose: () => void;
   onDeletePlace: (place: Place) => void;
+  onToggleVote: (place: Place) => void;
+  onShowVoters: (place: Place) => void;
+  onConfirm: () => void;
+  onUnconfirm: () => void;
 }) {
   const iconButton = "flex size-touch shrink-0 items-center justify-center rounded-md text-text-tertiary disabled:text-text-disabled";
+  const confirmed = Boolean(slot.confirmed_place_id);
+  const cardState = (place: Place): CardState =>
+    !confirmed ? "open" : place.id === slot.confirmed_place_id ? "confirmed" : "not-chosen";
+  // 확정된 칸은 확정 장소를 맨 위로
+  const ordered = confirmed
+    ? [
+        ...places.filter((p) => p.id === slot.confirmed_place_id),
+        ...places.filter((p) => p.id !== slot.confirmed_place_id),
+      ]
+    : places;
+
   return (
     <section aria-label={`${slot.name} 칸`} className="flex flex-col gap-3">
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <h3 className="truncate text-title2">{slot.name}</h3>
-          <span className="shrink-0 text-caption text-text-tertiary tabular-nums">후보 {places.length}곳</span>
+      <header className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h3 className="truncate text-title2">{slot.name}</h3>
+            {confirmed ? (
+              <span className="flex shrink-0 items-center gap-1 self-center text-caption font-semibold text-primary">
+                <CircleCheck size={16} aria-hidden />
+                확정
+              </span>
+            ) : (
+              <span className="shrink-0 text-caption text-text-tertiary tabular-nums">후보 {places.length}곳</span>
+            )}
+          </div>
+          {isHost &&
+            (reordering ? (
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  className={iconButton}
+                  aria-label={`${slot.name} 칸 위로`}
+                  disabled={busy || isFirst}
+                  onClick={() => onMove(-1)}
+                >
+                  <ArrowUp size={20} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className={iconButton}
+                  aria-label={`${slot.name} 칸 아래로`}
+                  disabled={busy || isLast}
+                  onClick={() => onMove(1)}
+                >
+                  <ArrowDown size={20} aria-hidden />
+                </button>
+                <Button type="button" variant="ghost" size="m" disabled={busy} onClick={onFold}>
+                  접기
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center">
+                <button type="button" className={iconButton} aria-label="칸 순서 바꾸기" onClick={onStartReorder}>
+                  <GripVertical size={20} aria-hidden />
+                </button>
+                <button type="button" className={iconButton} aria-label={`${slot.name} 칸 지우기`} onClick={onDelete}>
+                  <Trash2 size={20} aria-hidden />
+                </button>
+              </div>
+            ))}
         </div>
-        {isHost &&
-          (reordering ? (
-            <div className="flex items-center">
-              <button
-                type="button"
-                className={iconButton}
-                aria-label={`${slot.name} 칸 위로`}
-                disabled={busy || isFirst}
-                onClick={() => onMove(-1)}
-              >
-                <ArrowUp size={20} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className={iconButton}
-                aria-label={`${slot.name} 칸 아래로`}
-                disabled={busy || isLast}
-                onClick={() => onMove(1)}
-              >
-                <ArrowDown size={20} aria-hidden />
-              </button>
-              <Button type="button" variant="ghost" size="m" disabled={busy} onClick={onFold}>
-                접기
+        {/* 칸 확정은 제안자만 (DESIGN 7-5). 동점이면 제안자가 골라 정한다 (PRD 7-3) */}
+        {isHost && !reordering && places.length > 0 && (
+          <div className="flex">
+            {confirmed ? (
+              <Button type="button" variant="ghost" size="m" className="-ml-4" disabled={busy} onClick={onUnconfirm}>
+                확정 취소
               </Button>
-            </div>
-          ) : (
-            <div className="flex items-center">
-              <button type="button" className={iconButton} aria-label="칸 순서 바꾸기" onClick={onStartReorder}>
-                <GripVertical size={20} aria-hidden />
-              </button>
-              <button type="button" className={iconButton} aria-label={`${slot.name} 칸 지우기`} onClick={onDelete}>
-                <Trash2 size={20} aria-hidden />
-              </button>
-            </div>
-          ))}
+            ) : (
+              <Button type="button" variant="secondary" size="m" disabled={busy} onClick={onConfirm}>
+                <CircleCheck size={20} aria-hidden />이 칸 확정하기
+              </Button>
+            )}
+          </div>
+        )}
       </header>
 
       {!reordering &&
@@ -386,24 +537,103 @@ function SlotSection({
         ) : (
           <div className="flex flex-col items-start gap-3">
             <ul className="flex w-full flex-col gap-3">
-              {places.map((place) => (
-                <li key={place.id}>
-                  <PlaceCard
-                    place={place}
-                    proposer={participants.find((p) => p.id === place.proposed_by)}
-                    canDelete={isHost || place.proposed_by === myId}
-                    onDelete={() => onDeletePlace(place)}
-                  />
-                </li>
-              ))}
+              {ordered.map((place) => {
+                const voters = votersFor(place.id);
+                return (
+                  <li key={place.id}>
+                    <PlaceCard
+                      place={place}
+                      proposer={participants.find((p) => p.id === place.proposed_by)}
+                      canDelete={!confirmed && (isHost || place.proposed_by === myId)}
+                      onDelete={() => onDeletePlace(place)}
+                      me={me}
+                      voters={voters}
+                      votedByMe={voters.some((p) => p.id === me.id)}
+                      state={cardState(place)}
+                      canVote={!confirmed}
+                      stampMine={stampPlaceId === place.id}
+                      voteBusy={votingIds.has(place.id)}
+                      onToggleVote={() => onToggleVote(place)}
+                      onShowVoters={() => onShowVoters(place)}
+                    />
+                  </li>
+                );
+              })}
             </ul>
-            <Button type="button" variant="ghost" size="m" onClick={onPropose}>
-              <Plus size={20} aria-hidden />
-              장소 제안하기
-            </Button>
+            {!confirmed && (
+              <Button type="button" variant="ghost" size="m" onClick={onPropose}>
+                <Plus size={20} aria-hidden />
+                장소 제안하기
+              </Button>
+            )}
           </div>
         ))}
     </section>
+  );
+}
+
+/** 칸 확정 시트: 콕 많은 순으로 후보를 보여주고 제안자가 하나를 고른다 */
+function ConfirmSlotSheet({
+  slot,
+  places,
+  voteCount,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  slot: CourseSlot;
+  places: Place[];
+  voteCount: (placeId: string) => number;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (placeId: string) => void;
+}) {
+  const ranked = [...places].sort((a, b) => voteCount(b.id) - voteCount(a.id));
+  const top = ranked.length ? voteCount(ranked[0].id) : 0;
+  const tied = ranked.filter((p) => voteCount(p.id) === top).length > 1;
+  const [picked, setPicked] = useState(ranked[0]?.id ?? "");
+
+  return (
+    <BottomSheet
+      title={`${slot.name} 칸을 어디로 정할까요?`}
+      onClose={onClose}
+      footer={
+        <Button type="button" className="w-full" loading={busy} disabled={!picked} onClick={() => onConfirm(picked)}>
+          확정하기
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {tied && <p className="text-body2 text-text-secondary">콕 수가 같은 곳이 있어요. 한 곳을 골라 주세요.</p>}
+        <ul role="radiogroup" aria-label="확정할 장소" className="flex flex-col gap-2">
+          {ranked.map((p) => {
+            const on = picked === p.id;
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setPicked(p.id)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left ${
+                    on ? "border-2 border-purple-500 bg-primary-subtle" : "border-border"
+                  }`}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className={`text-body1 font-semibold ${on ? "text-primary" : ""}`}>{p.name}</span>
+                    <span className="text-caption text-text-tertiary tabular-nums">콕 {voteCount(p.id)}명</span>
+                  </span>
+                  {on && <CircleCheck size={20} aria-hidden className="shrink-0 text-primary" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-caption text-text-tertiary">
+          확정하면 이 칸의 제안과 콕이 멈춰요. 제안자는 확정을 취소할 수 있어요.
+        </p>
+      </div>
+    </BottomSheet>
   );
 }
 

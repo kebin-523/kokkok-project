@@ -190,6 +190,8 @@
   --spacing-sticker-s: var(--sticker-s);
   --spacing-sticker-m: var(--sticker-m);
   --spacing-sticker-l: var(--sticker-l);
+  /* 콕 버튼 최소 폭 64px (DESIGN 7-10) */
+  --spacing-kok-min: 64px;
 
   /* 모서리 · 그림자 */
   --radius-sm: var(--radius-sm);
@@ -238,6 +240,24 @@ body {
   /* 한국어는 단어 중간에서 줄을 바꾸지 않는다. 긴 링크 등은 넘치면 끊는다 */
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* 콕 찍힘 모션 (DESIGN 7-11) — 스티커에 --sticker-tilt(참여자별 고정 기울기)를 넣어 쓴다 */
+@keyframes kok-stamp {
+  0% { transform: scale(1.4) rotate(var(--sticker-tilt)); opacity: 0; }
+  60% { transform: scale(0.9) rotate(var(--sticker-tilt)); opacity: 1; }
+  100% { transform: scale(1) rotate(var(--sticker-tilt)); opacity: 1; }
+}
+.sticker--stamp {
+  animation: kok-stamp var(--duration-stamp) var(--ease-stamp) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sticker--stamp { animation: none; }
+}
+
+/* 내가 콕한 후보 카드 테두리 --purple-200 1.5px (DESIGN 7-4) */
+.place-card--voted {
+  box-shadow: inset 0 0 0 1.5px var(--purple-200), var(--shadow-card);
 }
 
 /* 키보드 포커스는 항상 보이게 */
