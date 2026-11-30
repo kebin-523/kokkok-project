@@ -33,7 +33,7 @@ import {
   type Vote,
 } from "@/lib/course";
 import { formatKoreanDate, formatKoreanTime } from "@/lib/date";
-import { deletePlace, type Place } from "@/lib/places";
+import { deletePlace, linkDomain, type Place } from "@/lib/places";
 import type { Participant, Room } from "@/lib/room";
 import { PlaceCard, type CardState } from "@/components/place-card";
 import { ProposeSheet } from "@/components/propose-sheet";
@@ -386,7 +386,7 @@ export function CourseBoard({
           <ConfirmSlotSheet
             slot={confirming}
             places={course.places.get(confirming.id) ?? []}
-            voteCount={(id) => course.votes.get(id)?.length ?? 0}
+            votersOf={votersFor}
             busy={busy}
             onClose={() => setConfirming(null)}
             onConfirm={(placeId) =>
@@ -643,25 +643,30 @@ function SlotSection({
 }
 
 /** 칸 확정 시트: 콕 많은 순으로 후보를 보여주고 제안자가 하나를 고른다 */
+const MAX_SHEET_STICKERS = 3; // 시트 한 줄에 들어가도록 투표자 스티커 최대 3개 + "+N"
+
 function ConfirmSlotSheet({
   slot,
   places,
-  voteCount,
+  votersOf,
   busy,
   onClose,
   onConfirm,
 }: {
   slot: CourseSlot;
   places: Place[];
-  voteCount: (placeId: string) => number;
+  /** 콕한 사람 (내 스티커가 맨 앞) */
+  votersOf: (placeId: string) => Participant[];
   busy: boolean;
   onClose: () => void;
   onConfirm: (placeId: string) => void;
 }) {
-  const ranked = [...places].sort((a, b) => voteCount(b.id) - voteCount(a.id));
-  const top = ranked.length ? voteCount(ranked[0].id) : 0;
-  const tied = ranked.filter((p) => voteCount(p.id) === top).length > 1;
-  const [picked, setPicked] = useState(ranked[0]?.id ?? "");
+  const count = (id: string) => votersOf(id).length;
+  const ranked = [...places].sort((a, b) => count(b.id) - count(a.id));
+  const top = ranked.length ? count(ranked[0].id) : 0;
+  const tied = ranked.filter((p) => count(p.id) === top).length > 1;
+  // 1등이 하나면 미리 골라 두고, 동점이면 비워 둬 제안자가 직접 고르게 한다 (고를 때까지 확정하기 비활성)
+  const [picked, setPicked] = useState(tied ? "" : (ranked[0]?.id ?? ""));
 
   return (
     <BottomSheet
@@ -673,11 +678,21 @@ function ConfirmSlotSheet({
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
-        {tied && <p className="text-body2 text-text-secondary">콕 수가 같은 곳이 있어요. 한 곳을 골라 주세요.</p>}
+      {/*
+        위계: 안내(왜 이 순서인지) → 후보 목록(어디 ↔ 몇 명이 콕했나) → 확정 뒤 일어나는 일(연하게)
+        후보 줄: 왼쪽 선택 표시 · 가운데 장소명+주소 · 오른쪽 투표자 스티커+인원 (콕 수가 고르는 근거라 오른쪽 끝에 맞춰 비교)
+      */}
+      <div className="flex flex-col gap-4">
+        <p className="text-body2 text-text-secondary">
+          {tied ? "콕 수가 같은 곳이 있어요. 한 곳을 골라 주세요." : "콕이 가장 많은 곳을 골라 뒀어요."}
+        </p>
         <ul role="radiogroup" aria-label="확정할 장소" className="flex flex-col gap-2">
           {ranked.map((p) => {
             const on = picked === p.id;
+            const voters = votersOf(p.id);
+            const shown = voters.slice(0, MAX_SHEET_STICKERS);
+            const more = voters.length - shown.length;
+            const sub = p.source === "search" ? p.address : p.external_url ? linkDomain(p.external_url) : null;
             return (
               <li key={p.id}>
                 <button
@@ -685,15 +700,46 @@ function ConfirmSlotSheet({
                   role="radio"
                   aria-checked={on}
                   onClick={() => setPicked(p.id)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left ${
-                    on ? "border-2 border-purple-500 bg-primary-subtle" : "border-border"
+                  className={`flex w-full items-center gap-3 rounded-md border p-3 text-left ${
+                    on ? "border-purple-500 bg-primary-subtle ring-1 ring-purple-500" : "border-border bg-surface"
                   }`}
                 >
-                  <span className="flex min-w-0 flex-col">
-                    <span className={`text-body1 font-semibold ${on ? "text-primary" : ""}`}>{p.name}</span>
-                    <span className="text-caption text-text-tertiary tabular-nums">콕 {voteCount(p.id)}명</span>
+                  {/* 선택 표시: 고르면 체크, 아니면 빈 원 (색만으로 구분하지 않음) */}
+                  {on ? (
+                    <CircleCheck size={20} aria-hidden className="shrink-0 text-primary" />
+                  ) : (
+                    <span aria-hidden className="size-5 shrink-0 rounded-full border-2 border-border" />
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className={`text-body1 font-semibold break-words ${on ? "text-primary" : ""}`}>{p.name}</span>
+                    {sub && <span className="truncate text-caption text-text-tertiary">{sub}</span>}
                   </span>
-                  {on && <CircleCheck size={20} aria-hidden className="shrink-0 text-primary" />}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {voters.length > 0 && (
+                      <span className="flex items-center" aria-hidden>
+                        {shown.map((v, i) => (
+                          <CharacterSticker
+                            key={v.id}
+                            characterId={v.character_id}
+                            participantId={v.id}
+                            nickname=""
+                            size="s"
+                            className={i > 0 ? "-ml-2" : ""}
+                          />
+                        ))}
+                        {more > 0 && (
+                          <span className="-ml-2 flex size-sticker-s items-center justify-center rounded-full border-2 border-white bg-gray-100 text-caption text-text-secondary tabular-nums">
+                            +{more}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    <span
+                      className={`text-body2 tabular-nums ${voters.length > 0 ? "font-semibold text-text-primary" : "text-text-tertiary"}`}
+                    >
+                      콕 {voters.length}명
+                    </span>
+                  </span>
                 </button>
               </li>
             );
