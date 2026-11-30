@@ -26,6 +26,8 @@ export function PlaceCard({
   voteBusy,
   onToggleVote,
   onShowVoters,
+  selected = false,
+  onSelect,
 }: {
   place: Place;
   proposer: Participant | undefined;
@@ -43,6 +45,10 @@ export function PlaceCard({
   voteBusy: boolean;
   onToggleVote: () => void;
   onShowVoters: () => void;
+  /** 위쪽 지도에서 이 장소 핀을 강조 중 */
+  selected?: boolean;
+  /** 지도에 핀이 있을 때만 준다. 카드(버튼·링크 밖)를 누르면 핀을 강조한다 */
+  onSelect?: () => void;
 }) {
   const url = safeUrl(place.external_url);
   const shown = voters.slice(0, MAX_VOTER_STICKERS);
@@ -58,7 +64,23 @@ export function PlaceCard({
           : "";
 
   return (
-    <article className={`flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card ${frame}`}>
+    <article
+      id={`place-card-${place.id}`}
+      // 카드 어디를 눌러도 핀 강조 (안쪽 버튼·링크는 각자 동작). 키보드·스크린리더는 장소명 버튼으로 같은 동작
+      onClick={
+        onSelect
+          ? (e) => {
+              if (!(e.target as HTMLElement).closest("button, a")) onSelect();
+            }
+          : undefined
+      }
+      className={[
+        "flex flex-col gap-3 rounded-lg p-4 shadow-card",
+        selected ? "bg-primary-subtle" : "bg-surface",
+        onSelect ? "cursor-pointer" : "",
+        frame,
+      ].join(" ")}
+    >
       {state === "confirmed" && (
         <span className="flex items-center gap-1 self-start rounded-full bg-primary px-2 py-1 text-caption font-semibold text-white">
           <CircleCheck size={16} aria-hidden />
@@ -68,7 +90,21 @@ export function PlaceCard({
       <div className="flex items-start gap-3">
         {proposer && <ProposerSticker proposer={proposer} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h4 className="text-title2 break-words">{place.name}</h4>
+          <h4 className="text-title2 break-words">
+            {onSelect ? (
+              <button
+                type="button"
+                aria-pressed={selected}
+                aria-label={`${place.name} 지도에서 보기`}
+                onClick={onSelect}
+                className="text-left"
+              >
+                {place.name}
+              </button>
+            ) : (
+              place.name
+            )}
+          </h4>
           {place.source === "search" ? (
             <p className="flex items-start gap-1 text-body2 text-text-tertiary">
               <MapPin size={16} aria-hidden className="shrink-0" />
@@ -94,6 +130,12 @@ export function PlaceCard({
               </p>
               <p className="text-caption text-text-tertiary">링크로 추가한 곳은 지도에 표시되지 않아요</p>
             </>
+          )}
+          {selected && (
+            <p className="flex items-center gap-1 text-caption font-semibold text-primary">
+              <MapPin size={16} aria-hidden className="shrink-0" />
+              지도에서 보는 중
+            </p>
           )}
         </div>
         {canDelete && (

@@ -1,7 +1,7 @@
 "use client";
 
 // 화면 5~7. 코스 칸 + 후보 + 콕 + 칸별 확정 — PRD 7-3, DESIGN 7-4·7-5·7-10
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +37,9 @@ import { deletePlace, type Place } from "@/lib/places";
 import type { Participant, Room } from "@/lib/room";
 import { PlaceCard, type CardState } from "@/components/place-card";
 import { ProposeSheet } from "@/components/propose-sheet";
+import { CandidateMap, type CandidatePin } from "@/components/candidate-map";
+import { prefersReducedMotion } from "@/lib/kakao/use-kakao-map";
+import { SLOT_STYLE } from "@/lib/slot-style";
 
 export function CourseBoard({
   room,
@@ -44,6 +47,7 @@ export function CourseBoard({
   participants,
   onToast,
   onChanged,
+  showMap = false,
 }: {
   room: Room;
   me: Participant;
@@ -51,6 +55,8 @@ export function CourseBoard({
   onToast: (message: string) => void;
   /** 칸 확정처럼 방 단계가 바뀔 수 있는 변경 뒤에 방 전체를 다시 불러온다 */
   onChanged: () => Promise<void>;
+  /** 장소 정하기 단계에서만 위쪽에 후보 지도를 고정해 보여준다 (당일 코스 단계는 코스 지도가 따로 있음) */
+  showMap?: boolean;
 }) {
   const isHost = me.role === "host";
   const [votingIds, setVotingIds] = useState<Set<string>>(new Set());
@@ -66,6 +72,39 @@ export function CourseBoard({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<CourseSlot | null>(null);
+  const [pickedPlaceId, setPickedPlaceId] = useState<string | null>(null);
+
+  // 지도 핀: 표시 칸의 좌표 있는 후보. 확정된 칸은 확정 장소만
+  const pins = useMemo<CandidatePin[]>(() => {
+    if (!course) return [];
+    return course.visible.flatMap((slot) =>
+      (course.places.get(slot.id) ?? [])
+        .filter((p) => p.lat != null && p.lng != null)
+        .filter((p) => !slot.confirmed_place_id || p.id === slot.confirmed_place_id)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          lat: p.lat!,
+          lng: p.lng!,
+          kind: slot.kind,
+          slotName: slot.name,
+          confirmed: p.id === slot.confirmed_place_id,
+        })),
+    );
+  }, [course]);
+  const mapPlaceIds = useMemo(() => new Set(showMap ? pins.map((p) => p.id) : []), [pins, showMap]);
+  // 고른 장소가 지워졌거나 지도에서 빠지면 선택도 없는 것으로 본다
+  const selectedPlaceId = pickedPlaceId && mapPlaceIds.has(pickedPlaceId) ? pickedPlaceId : null;
+
+  // 카드 → 핀: 같은 카드를 다시 누르면 선택을 풀고 전체 보기로
+  const selectFromCard = useCallback((id: string) => setPickedPlaceId((cur) => (cur === id ? null : id)), []);
+  // 핀 → 카드: 그 카드로 스크롤
+  const selectFromPin = useCallback((id: string) => {
+    setPickedPlaceId(id);
+    document
+      .getElementById(`place-card-${id}`)
+      ?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -156,244 +195,252 @@ export function CourseBoard({
   }
 
   return (
-    <section aria-labelledby="course-title" className="flex flex-col gap-6 px-gutter pt-6 pb-10">
-      <div className="flex flex-col gap-2">
-        <h2 id="course-title" className="text-title1">
-          어디로 갈까요?
-        </h2>
-        {room.confirmed_date && room.confirmed_start_time && (
-          <p className="flex items-center gap-1 text-body2 font-semibold tabular-nums">
-            <Clock size={16} aria-hidden className="shrink-0 text-primary" />
-            {formatKoreanDate(room.confirmed_date)} {formatKoreanTime(room.confirmed_start_time)}부터
-          </p>
-        )}
-        <p className="text-body2 text-text-secondary">칸마다 가고 싶은 곳을 제안하고 콕 찍어요.</p>
-        {course && course.visible.length > 0 && (
-          <p className="text-caption text-text-tertiary tabular-nums">
-            확정한 칸 {course.visible.filter((s) => s.confirmed_place_id).length}/{course.visible.length}
-          </p>
-        )}
-      </div>
-
-      {reordering && (
-        <div className="flex items-center justify-between gap-2 rounded-md bg-primary-subtle px-4 py-2">
-          <p className="text-body2 text-primary">위·아래 버튼으로 순서를 바꿔요</p>
-          <Button type="button" variant="ghost" size="m" onClick={() => setReordering(false)}>
-            다 했어요
-          </Button>
-        </div>
-      )}
-
-      {!course ? (
-        <p role="status" className="text-body2 text-text-tertiary">
-          코스 칸을 불러오고 있어요
-        </p>
-      ) : (
-        <>
-          {course.visible.length === 0 ? (
-            <p className="text-body2 text-text-secondary">
-              코스 칸이 없어요. {isHost ? "칸을 추가해 주세요." : "제안자가 칸을 추가하면 보여요."}
+    <>
+      {showMap && <CandidateMap pins={pins} selectedId={selectedPlaceId} onSelect={selectFromPin} />}
+      <section aria-labelledby="course-title" className="flex flex-col gap-6 px-gutter pt-6 pb-10">
+        <div className="flex flex-col gap-2">
+          <h2 id="course-title" className="text-title1">
+            어디로 갈까요?
+          </h2>
+          {room.confirmed_date && room.confirmed_start_time && (
+            <p className="flex items-center gap-1 text-body2 font-semibold tabular-nums">
+              <Clock size={16} aria-hidden className="shrink-0 text-primary" />
+              {formatKoreanDate(room.confirmed_date)} {formatKoreanTime(room.confirmed_start_time)}부터
             </p>
-          ) : (
-            <ol className="flex flex-col gap-6">
-              {course.visible.map((slot, i) => (
-                <li key={slot.id}>
-                  <SlotSection
-                    slot={slot}
-                    places={course.places.get(slot.id) ?? []}
-                    participants={participants}
-                    myId={me.id}
-                    me={me}
-                    votersFor={votersFor}
-                    votingIds={votingIds}
-                    stampPlaceId={stampPlaceId}
-                    onToggleVote={toggleVote}
-                    onShowVoters={setVotersOf}
-                    onConfirm={() => setConfirming(slot)}
-                    onUnconfirm={() => run(() => unconfirmSlot(slot.id), "확정을 취소했어요")}
-                    onPropose={() => setProposing(slot)}
-                    onDeletePlace={setDeletingPlace}
-                    isHost={isHost}
-                    reordering={reordering}
-                    busy={busy}
-                    isFirst={i === 0}
-                    isLast={i === course.visible.length - 1}
-                    onStartReorder={() => setReordering(true)}
-                    onMove={(dir) => run(() => moveSlot(slot.id, dir), "")}
-                    onFold={() => run(() => setSlotFolded(slot.id, course, true), "칸을 접어 뒀어요")}
-                    onDelete={() => setDeleting(slot)}
-                  />
+          )}
+          <p className="text-body2 text-text-secondary">
+            칸마다 가고 싶은 곳을 제안하고 콕 찍어요.{showMap && " 카드를 누르면 지도에서 위치를 볼 수 있어요."}
+          </p>
+          {course && course.visible.length > 0 && (
+            <p className="text-caption text-text-tertiary tabular-nums">
+              확정한 칸 {course.visible.filter((s) => s.confirmed_place_id).length}/{course.visible.length}
+            </p>
+          )}
+        </div>
+
+        {reordering && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-primary-subtle px-4 py-2">
+            <p className="text-body2 text-primary">위·아래 버튼으로 순서를 바꿔요</p>
+            <Button type="button" variant="ghost" size="m" onClick={() => setReordering(false)}>
+              다 했어요
+            </Button>
+          </div>
+        )}
+
+        {!course ? (
+          <p role="status" className="text-body2 text-text-tertiary">
+            코스 칸을 불러오고 있어요
+          </p>
+        ) : (
+          <>
+            {course.visible.length === 0 ? (
+              <p className="text-body2 text-text-secondary">
+                코스 칸이 없어요. {isHost ? "칸을 추가해 주세요." : "제안자가 칸을 추가하면 보여요."}
+              </p>
+            ) : (
+              <ol className="flex flex-col gap-6">
+                {course.visible.map((slot, i) => (
+                  <li key={slot.id}>
+                    <SlotSection
+                      slot={slot}
+                      places={course.places.get(slot.id) ?? []}
+                      participants={participants}
+                      myId={me.id}
+                      me={me}
+                      votersFor={votersFor}
+                      votingIds={votingIds}
+                      stampPlaceId={stampPlaceId}
+                      onToggleVote={toggleVote}
+                      onShowVoters={setVotersOf}
+                      onConfirm={() => setConfirming(slot)}
+                      onUnconfirm={() => run(() => unconfirmSlot(slot.id), "확정을 취소했어요")}
+                      onPropose={() => setProposing(slot)}
+                      onDeletePlace={setDeletingPlace}
+                      isHost={isHost}
+                      reordering={reordering}
+                      busy={busy}
+                      isFirst={i === 0}
+                      isLast={i === course.visible.length - 1}
+                      onStartReorder={() => setReordering(true)}
+                      onMove={(dir) => run(() => moveSlot(slot.id, dir), "")}
+                      onFold={() => run(() => setSlotFolded(slot.id, course, true), "칸을 접어 뒀어요")}
+                      onDelete={() => setDeleting(slot)}
+                      mapPlaceIds={mapPlaceIds}
+                      selectedPlaceId={selectedPlaceId}
+                      onSelectPlace={selectFromCard}
+                    />
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {isHost && !reordering && (
+              <Button type="button" variant="ghost" size="m" className="self-start" onClick={() => setAdding(true)}>
+                <Plus size={20} aria-hidden />칸 추가
+              </Button>
+            )}
+
+            {course.folded.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-border pt-4">
+                <button
+                  type="button"
+                  aria-expanded={foldedOpen}
+                  aria-controls="folded-slots"
+                  onClick={() => setFoldedOpen((v) => !v)}
+                  className="flex min-h-touch items-center justify-between text-body2 text-text-secondary"
+                >
+                  <span>
+                    시간대에 맞지 않는 칸 {course.folded.length}개 · {foldedOpen ? "접기" : "펼치기"}
+                  </span>
+                  {foldedOpen ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
+                </button>
+                {foldedOpen && (
+                  <ul id="folded-slots" className="flex flex-col gap-2">
+                    {course.folded.map((slot) => (
+                      <li key={slot.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-4">
+                        <div className="flex flex-col">
+                          <span className="text-title2 text-text-tertiary">{slot.name}</span>
+                          <span className="text-caption text-text-tertiary">접어 둔 칸에는 장소를 제안할 수 없어요</span>
+                        </div>
+                        {isHost && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="m"
+                            disabled={busy}
+                            onClick={() => run(() => setSlotFolded(slot.id, course, false), "코스에 넣었어요")}
+                            className="shrink-0"
+                          >
+                            코스에 넣기
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {adding && course && (
+          <AddSlotSheet
+            onClose={() => setAdding(false)}
+            onAdd={(name) =>
+              run(async () => {
+                await addSlot(room.id, course, name);
+                setAdding(false);
+              }, "칸을 추가했어요")
+            }
+            busy={busy}
+          />
+        )}
+
+        {proposing && (
+          <ProposeSheet
+            roomId={room.id}
+            slotId={proposing.id}
+            slotName={proposing.name}
+            myId={me.id}
+            existingKakaoIds={
+              new Set(
+                (course?.places.get(proposing.id) ?? [])
+                  .map((p) => p.external_place_id)
+                  .filter((id): id is string => Boolean(id)),
+              )
+            }
+            onClose={() => setProposing(null)}
+            onProposed={async () => {
+              setProposing(null);
+              await reload();
+              onToast("후보를 제안했어요");
+            }}
+          />
+        )}
+
+        {votersOf && (
+          <BottomSheet title={`콕한 사람 ${votersFor(votersOf.id).length}명`} onClose={() => setVotersOf(null)}>
+            <ul className="flex flex-col gap-3">
+              {votersFor(votersOf.id).map((p) => (
+                <li key={p.id} className="flex items-center gap-3 text-body1">
+                  <CharacterSticker characterId={p.character_id} participantId={p.id} nickname={p.nickname} size="m" />
+                  {p.nickname}
+                  {p.id === me.id && (
+                    <span className="rounded-full bg-primary-subtle px-2 text-caption text-primary">나</span>
+                  )}
                 </li>
               ))}
-            </ol>
-          )}
+            </ul>
+          </BottomSheet>
+        )}
 
-          {isHost && !reordering && (
-            <Button type="button" variant="ghost" size="m" className="self-start" onClick={() => setAdding(true)}>
-              <Plus size={20} aria-hidden />칸 추가
-            </Button>
-          )}
+        {confirming && course && (
+          <ConfirmSlotSheet
+            slot={confirming}
+            places={course.places.get(confirming.id) ?? []}
+            voteCount={(id) => course.votes.get(id)?.length ?? 0}
+            busy={busy}
+            onClose={() => setConfirming(null)}
+            onConfirm={(placeId) =>
+              run(async () => {
+                await confirmSlot(confirming.id, placeId);
+                setConfirming(null);
+              }, "칸을 확정했어요")
+            }
+          />
+        )}
 
-          {course.folded.length > 0 && (
-            <div className="flex flex-col gap-2 border-t border-border pt-4">
-              <button
+        {deletingPlace && (
+          <BottomSheet
+            title="후보를 지울까요?"
+            onClose={() => setDeletingPlace(null)}
+            footer={
+              <Button
                 type="button"
-                aria-expanded={foldedOpen}
-                aria-controls="folded-slots"
-                onClick={() => setFoldedOpen((v) => !v)}
-                className="flex min-h-touch items-center justify-between text-body2 text-text-secondary"
+                className="w-full"
+                loading={busy}
+                onClick={() =>
+                  run(async () => {
+                    await deletePlace(deletingPlace.id);
+                    setDeletingPlace(null);
+                  }, "후보를 지웠어요")
+                }
               >
-                <span>
-                  시간대에 맞지 않는 칸 {course.folded.length}개 · {foldedOpen ? "접기" : "펼치기"}
-                </span>
-                {foldedOpen ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
-              </button>
-              {foldedOpen && (
-                <ul id="folded-slots" className="flex flex-col gap-2">
-                  {course.folded.map((slot) => (
-                    <li key={slot.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-4">
-                      <div className="flex flex-col">
-                        <span className="text-title2 text-text-tertiary">{slot.name}</span>
-                        <span className="text-caption text-text-tertiary">접어 둔 칸에는 장소를 제안할 수 없어요</span>
-                      </div>
-                      {isHost && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="m"
-                          disabled={busy}
-                          onClick={() => run(() => setSlotFolded(slot.id, course, false), "코스에 넣었어요")}
-                          className="shrink-0"
-                        >
-                          코스에 넣기
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </>
-      )}
+                지우기
+              </Button>
+            }
+          >
+            <p className="text-body2 text-text-secondary">
+              &lsquo;{deletingPlace.name}&rsquo; 후보와 이 후보에 찍힌 콕이 함께 지워져요.
+            </p>
+          </BottomSheet>
+        )}
 
-      {adding && course && (
-        <AddSlotSheet
-          onClose={() => setAdding(false)}
-          onAdd={(name) =>
-            run(async () => {
-              await addSlot(room.id, course, name);
-              setAdding(false);
-            }, "칸을 추가했어요")
-          }
-          busy={busy}
-        />
-      )}
-
-      {proposing && (
-        <ProposeSheet
-          roomId={room.id}
-          slotId={proposing.id}
-          slotName={proposing.name}
-          myId={me.id}
-          existingKakaoIds={
-            new Set(
-              (course?.places.get(proposing.id) ?? [])
-                .map((p) => p.external_place_id)
-                .filter((id): id is string => Boolean(id)),
-            )
-          }
-          onClose={() => setProposing(null)}
-          onProposed={async () => {
-            setProposing(null);
-            await reload();
-            onToast("후보를 제안했어요");
-          }}
-        />
-      )}
-
-      {votersOf && (
-        <BottomSheet title={`콕한 사람 ${votersFor(votersOf.id).length}명`} onClose={() => setVotersOf(null)}>
-          <ul className="flex flex-col gap-3">
-            {votersFor(votersOf.id).map((p) => (
-              <li key={p.id} className="flex items-center gap-3 text-body1">
-                <CharacterSticker characterId={p.character_id} participantId={p.id} nickname={p.nickname} size="m" />
-                {p.nickname}
-                {p.id === me.id && (
-                  <span className="rounded-full bg-primary-subtle px-2 text-caption text-primary">나</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </BottomSheet>
-      )}
-
-      {confirming && course && (
-        <ConfirmSlotSheet
-          slot={confirming}
-          places={course.places.get(confirming.id) ?? []}
-          voteCount={(id) => course.votes.get(id)?.length ?? 0}
-          busy={busy}
-          onClose={() => setConfirming(null)}
-          onConfirm={(placeId) =>
-            run(async () => {
-              await confirmSlot(confirming.id, placeId);
-              setConfirming(null);
-            }, "칸을 확정했어요")
-          }
-        />
-      )}
-
-      {deletingPlace && (
-        <BottomSheet
-          title="후보를 지울까요?"
-          onClose={() => setDeletingPlace(null)}
-          footer={
-            <Button
-              type="button"
-              className="w-full"
-              loading={busy}
-              onClick={() =>
-                run(async () => {
-                  await deletePlace(deletingPlace.id);
-                  setDeletingPlace(null);
-                }, "후보를 지웠어요")
-              }
-            >
-              지우기
-            </Button>
-          }
-        >
-          <p className="text-body2 text-text-secondary">
-            &lsquo;{deletingPlace.name}&rsquo; 후보와 이 후보에 찍힌 콕이 함께 지워져요.
-          </p>
-        </BottomSheet>
-      )}
-
-      {deleting && (
-        <BottomSheet
-          title={`'${deleting.name}' 칸을 지울까요?`}
-          onClose={() => setDeleting(null)}
-          footer={
-            <Button
-              type="button"
-              className="w-full"
-              loading={busy}
-              onClick={() =>
-                run(async () => {
-                  await deleteSlot(deleting.id);
-                  setDeleting(null);
-                }, "칸을 지웠어요")
-              }
-            >
-              지우기
-            </Button>
-          }
-        >
-          <p className="text-body2 text-text-secondary">이 칸의 장소 후보와 콕도 함께 지워져요.</p>
-        </BottomSheet>
-      )}
-    </section>
+        {deleting && (
+          <BottomSheet
+            title={`'${deleting.name}' 칸을 지울까요?`}
+            onClose={() => setDeleting(null)}
+            footer={
+              <Button
+                type="button"
+                className="w-full"
+                loading={busy}
+                onClick={() =>
+                  run(async () => {
+                    await deleteSlot(deleting.id);
+                    setDeleting(null);
+                  }, "칸을 지웠어요")
+                }
+              >
+                지우기
+              </Button>
+            }
+          >
+            <p className="text-body2 text-text-secondary">이 칸의 장소 후보와 콕도 함께 지워져요.</p>
+          </BottomSheet>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -421,6 +468,9 @@ function SlotSection({
   onShowVoters,
   onConfirm,
   onUnconfirm,
+  mapPlaceIds,
+  selectedPlaceId,
+  onSelectPlace,
 }: {
   slot: CourseSlot;
   isHost: boolean;
@@ -445,7 +495,12 @@ function SlotSection({
   onShowVoters: (place: Place) => void;
   onConfirm: () => void;
   onUnconfirm: () => void;
+  /** 위쪽 지도에 핀이 있는 후보 */
+  mapPlaceIds: Set<string>;
+  selectedPlaceId: string | null;
+  onSelectPlace: (placeId: string) => void;
 }) {
+  const { Icon: SlotIcon, text: slotText } = SLOT_STYLE[slot.kind];
   const iconButton = "flex size-touch shrink-0 items-center justify-center rounded-md text-text-tertiary disabled:text-text-disabled";
   const confirmed = Boolean(slot.confirmed_place_id);
   const cardState = (place: Place): CardState =>
@@ -463,6 +518,8 @@ function SlotSection({
       <header className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
+            {/* 지도 핀과 같은 칸 아이콘·색으로 카드와 핀을 짝짓는다 */}
+            <SlotIcon size={20} aria-hidden className={`shrink-0 self-center ${slotText}`} />
             <h3 className="truncate text-title2">{slot.name}</h3>
             {confirmed ? (
               <span className="flex shrink-0 items-center gap-1 self-center text-caption font-semibold text-primary">
@@ -555,6 +612,8 @@ function SlotSection({
                       voteBusy={votingIds.has(place.id)}
                       onToggleVote={() => onToggleVote(place)}
                       onShowVoters={() => onShowVoters(place)}
+                      selected={selectedPlaceId === place.id}
+                      onSelect={mapPlaceIds.has(place.id) ? () => onSelectPlace(place.id) : undefined}
                     />
                   </li>
                 );

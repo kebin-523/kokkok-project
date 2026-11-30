@@ -259,6 +259,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                       participants={participants}
                       onToast={toast.show}
                       onChanged={load}
+                      showMap={stage === "place"}
                     />
                   </div>
                 )}
