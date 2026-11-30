@@ -238,9 +238,11 @@ export function CourseBoard({
                 코스 칸이 없어요. {isHost ? "칸을 추가해 주세요." : "제안자가 칸을 추가하면 보여요."}
               </p>
             ) : (
-              <ol className="flex flex-col gap-6">
+              // 칸끼리는 구분선으로 나눠, 어느 버튼·카드가 어느 칸 것인지 분명하게 (DESIGN 7-5)
+              <ol className="flex flex-col">
                 {course.visible.map((slot, i) => (
-                  <li key={slot.id}>
+                  <li key={slot.id} className="border-t border-border py-6 first:border-t-0 first:pt-0 last:pb-0">
+
                     <SlotSection
                       slot={slot}
                       places={course.places.get(slot.id) ?? []}
@@ -274,10 +276,16 @@ export function CourseBoard({
               </ol>
             )}
 
+            {/* 코스 전체에 대한 동작이라 칸 안 "장소 제안하기"(퍼플 글자 버튼)와 모양·문구를 다르게: 점선 상자 + 회색 글자 */}
             {isHost && !reordering && (
-              <Button type="button" variant="ghost" size="m" className="self-start" onClick={() => setAdding(true)}>
-                <Plus size={20} aria-hidden />칸 추가
-              </Button>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="flex min-h-control-l w-full items-center justify-center gap-1 rounded-lg border border-dashed border-border text-body2 font-semibold text-text-secondary active:bg-gray-100"
+              >
+                <Plus size={20} aria-hidden />
+                코스에 칸 추가
+              </button>
             )}
 
             {course.folded.length > 0 && (
@@ -566,33 +574,13 @@ function SlotSection({
               </div>
             ))}
         </div>
-        {/* 칸 확정은 제안자만 (DESIGN 7-5). 동점이면 제안자가 골라 정한다 (PRD 7-3) */}
-        {isHost && !reordering && places.length > 0 && (
-          <div className="flex">
-            {confirmed ? (
-              <Button type="button" variant="ghost" size="m" className="-ml-4" disabled={busy} onClick={onUnconfirm}>
-                확정 취소
-              </Button>
-            ) : (
-              <Button type="button" variant="secondary" size="m" disabled={busy} onClick={onConfirm}>
-                <CircleCheck size={20} aria-hidden />이 칸 확정하기
-              </Button>
-            )}
-          </div>
-        )}
       </header>
 
-      {!reordering &&
-        (places.length === 0 ? (
-          <div className="flex flex-col items-start gap-1 rounded-lg border border-dashed border-border p-4">
-            <p className="text-body2 text-text-secondary">아직 후보가 없어요. 가고 싶은 곳을 제안해 보세요</p>
-            <Button type="button" variant="ghost" size="m" className="-ml-4" onClick={onPropose}>
-              <Plus size={20} aria-hidden />
-              장소 제안하기
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col items-start gap-3">
+      {!reordering && (
+        <div className="flex flex-col gap-3">
+          {places.length === 0 ? (
+            <p className="text-body2 text-text-tertiary">아직 후보가 없어요. 가고 싶은 곳을 제안해 보세요</p>
+          ) : (
             <ul className="flex w-full flex-col gap-3">
               {ordered.map((place) => {
                 const voters = votersFor(place.id);
@@ -619,14 +607,37 @@ function SlotSection({
                 );
               })}
             </ul>
-            {!confirmed && (
-              <Button type="button" variant="ghost" size="m" onClick={onPropose}>
-                <Plus size={20} aria-hidden />
-                장소 제안하기
-              </Button>
-            )}
-          </div>
-        ))}
+          )}
+          {/*
+            칸 마무리 줄: 후보를 다 보고 난 자리에서 이 칸에 할 일을 고른다.
+            왼쪽 = 누구나(장소 제안하기), 오른쪽 = 제안자만(이 칸 확정하기 / 확정 취소) (DESIGN 7-5)
+          */}
+          {(!confirmed || isHost) && (
+            <div className="flex items-center justify-between gap-2">
+              {!confirmed ? (
+                <Button type="button" variant="ghost" size="m" className="-ml-4" onClick={onPropose}>
+                  <Plus size={20} aria-hidden />
+                  장소 제안하기
+                </Button>
+              ) : (
+                <span />
+              )}
+              {/* 칸 확정은 제안자만, 후보가 있을 때만. 동점이면 제안자가 골라 정한다 (PRD 7-3) */}
+              {isHost &&
+                places.length > 0 &&
+                (confirmed ? (
+                  <Button type="button" variant="ghost" size="m" className="-mr-4" disabled={busy} onClick={onUnconfirm}>
+                    확정 취소
+                  </Button>
+                ) : (
+                  <Button type="button" variant="secondary" size="m" disabled={busy} onClick={onConfirm}>
+                    <CircleCheck size={20} aria-hidden />이 칸 확정하기
+                  </Button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -719,7 +730,7 @@ function AddSlotSheet({
 
   return (
     <BottomSheet
-      title="칸 추가"
+      title="코스에 칸 추가"
       onClose={onClose}
       footer={
         <Button type="button" className="w-full" loading={busy} onClick={() => submit()}>
