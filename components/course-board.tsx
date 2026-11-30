@@ -26,17 +26,25 @@ import {
   type CourseSlot,
 } from "@/lib/course";
 import { formatKoreanDate, formatKoreanTime } from "@/lib/date";
-import type { Room } from "@/lib/room";
+import { deletePlace, type Place } from "@/lib/places";
+import type { Participant, Room } from "@/lib/room";
+import { PlaceCard } from "@/components/place-card";
+import { ProposeSheet } from "@/components/propose-sheet";
 
 export function CourseBoard({
   room,
-  isHost,
+  me,
+  participants,
   onToast,
 }: {
   room: Room;
-  isHost: boolean;
+  me: Participant;
+  participants: Participant[];
   onToast: (message: string) => void;
 }) {
+  const isHost = me.role === "host";
+  const [proposing, setProposing] = useState<CourseSlot | null>(null);
+  const [deletingPlace, setDeletingPlace] = useState<Place | null>(null);
   const [course, setCourse] = useState<CourseData | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reordering, setReordering] = useState(false);
@@ -131,7 +139,11 @@ export function CourseBoard({
                 <li key={slot.id}>
                   <SlotSection
                     slot={slot}
-                    count={course.placeCount.get(slot.id) ?? 0}
+                    places={course.places.get(slot.id) ?? []}
+                    participants={participants}
+                    myId={me.id}
+                    onPropose={() => setProposing(slot)}
+                    onDeletePlace={setDeletingPlace}
                     isHost={isHost}
                     reordering={reordering}
                     busy={busy}
@@ -209,6 +221,54 @@ export function CourseBoard({
         />
       )}
 
+      {proposing && (
+        <ProposeSheet
+          roomId={room.id}
+          slotId={proposing.id}
+          slotName={proposing.name}
+          myId={me.id}
+          existingKakaoIds={
+            new Set(
+              (course?.places.get(proposing.id) ?? [])
+                .map((p) => p.external_place_id)
+                .filter((id): id is string => Boolean(id)),
+            )
+          }
+          onClose={() => setProposing(null)}
+          onProposed={async () => {
+            setProposing(null);
+            await reload();
+            onToast("후보를 제안했어요");
+          }}
+        />
+      )}
+
+      {deletingPlace && (
+        <BottomSheet
+          title="후보를 지울까요?"
+          onClose={() => setDeletingPlace(null)}
+          footer={
+            <Button
+              type="button"
+              className="w-full"
+              loading={busy}
+              onClick={() =>
+                run(async () => {
+                  await deletePlace(deletingPlace.id);
+                  setDeletingPlace(null);
+                }, "후보를 지웠어요")
+              }
+            >
+              지우기
+            </Button>
+          }
+        >
+          <p className="text-body2 text-text-secondary">
+            &lsquo;{deletingPlace.name}&rsquo; 후보와 이 후보에 찍힌 콕이 함께 지워져요.
+          </p>
+        </BottomSheet>
+      )}
+
       {deleting && (
         <BottomSheet
           title={`'${deleting.name}' 칸을 지울까요?`}
@@ -238,7 +298,6 @@ export function CourseBoard({
 
 function SlotSection({
   slot,
-  count,
   isHost,
   reordering,
   busy,
@@ -248,9 +307,13 @@ function SlotSection({
   onMove,
   onFold,
   onDelete,
+  places,
+  participants,
+  myId,
+  onPropose,
+  onDeletePlace,
 }: {
   slot: CourseSlot;
-  count: number;
   isHost: boolean;
   reordering: boolean;
   busy: boolean;
@@ -260,6 +323,11 @@ function SlotSection({
   onMove: (dir: -1 | 1) => void;
   onFold: () => void;
   onDelete: () => void;
+  places: Place[];
+  participants: Participant[];
+  myId: string;
+  onPropose: () => void;
+  onDeletePlace: (place: Place) => void;
 }) {
   const iconButton = "flex size-touch shrink-0 items-center justify-center rounded-md text-text-tertiary disabled:text-text-disabled";
   return (
@@ -267,7 +335,7 @@ function SlotSection({
       <header className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <h3 className="truncate text-title2">{slot.name}</h3>
-          <span className="shrink-0 text-caption text-text-tertiary tabular-nums">후보 {count}곳</span>
+          <span className="shrink-0 text-caption text-text-tertiary tabular-nums">후보 {places.length}곳</span>
         </div>
         {isHost &&
           (reordering ? (
@@ -306,18 +374,35 @@ function SlotSection({
           ))}
       </header>
 
-      {!reordering && (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-4">
-          {count === 0 && (
+      {!reordering &&
+        (places.length === 0 ? (
+          <div className="flex flex-col items-start gap-1 rounded-lg border border-dashed border-border p-4">
             <p className="text-body2 text-text-secondary">아직 후보가 없어요. 가고 싶은 곳을 제안해 보세요</p>
-          )}
-          {/* TODO: 화면 6 (후보 추가)에서 연결. 그 전까지는 누를 수 없게 둔다 */}
-          <Button type="button" variant="ghost" size="m" disabled className="-ml-4">
-            <Plus size={20} aria-hidden />
-            장소 제안하기
-          </Button>
-        </div>
-      )}
+            <Button type="button" variant="ghost" size="m" className="-ml-4" onClick={onPropose}>
+              <Plus size={20} aria-hidden />
+              장소 제안하기
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-col items-start gap-3">
+            <ul className="flex w-full flex-col gap-3">
+              {places.map((place) => (
+                <li key={place.id}>
+                  <PlaceCard
+                    place={place}
+                    proposer={participants.find((p) => p.id === place.proposed_by)}
+                    canDelete={isHost || place.proposed_by === myId}
+                    onDelete={() => onDeletePlace(place)}
+                  />
+                </li>
+              ))}
+            </ul>
+            <Button type="button" variant="ghost" size="m" onClick={onPropose}>
+              <Plus size={20} aria-hidden />
+              장소 제안하기
+            </Button>
+          </div>
+        ))}
     </section>
   );
 }

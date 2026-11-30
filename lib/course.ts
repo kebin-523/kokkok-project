@@ -1,5 +1,6 @@
 // 코스 칸 (화면 5). 편집은 제안자만, 시간 확정 뒤에만 (DB RLS로도 막음)
 import { SLOT_DEFAULT_MINUTES, type SlotKind } from "@/lib/constants";
+import { PLACE_COLUMNS, type Place } from "@/lib/places";
 import { getSupabase } from "@/lib/supabase/client";
 
 export const SLOT_NAME_MAX = 10; // 2026-12-01 결정 (DB.md 10장 #15)
@@ -18,7 +19,8 @@ export type CourseSlot = {
 export type CourseData = {
   visible: CourseSlot[];
   folded: CourseSlot[];
-  placeCount: Map<string, number>;
+  /** 칸 id → 후보 목록 (먼저 제안한 순) */
+  places: Map<string, Place[]>;
 };
 
 const byOrder = (a: CourseSlot, b: CourseSlot) => a.position - b.position || a.created_at.localeCompare(b.created_at);
@@ -31,17 +33,22 @@ export async function fetchCourse(roomId: string): Promise<CourseData> {
       .select("id, kind, name, position, is_folded, duration_minutes, confirmed_place_id, created_at")
       .eq("room_id", roomId)
       .returns<CourseSlot[]>(),
-    supabase.from("places").select("slot_id").eq("room_id", roomId).returns<{ slot_id: string }[]>(),
+    supabase
+      .from("places")
+      .select(PLACE_COLUMNS)
+      .eq("room_id", roomId)
+      .order("created_at", { ascending: true })
+      .returns<Place[]>(),
   ]);
   if (slotsRes.error) throw slotsRes.error;
   if (placesRes.error) throw placesRes.error;
   const slots = slotsRes.data ?? [];
-  const placeCount = new Map<string, number>();
-  (placesRes.data ?? []).forEach((p) => placeCount.set(p.slot_id, (placeCount.get(p.slot_id) ?? 0) + 1));
+  const places = new Map<string, Place[]>();
+  (placesRes.data ?? []).forEach((p) => places.set(p.slot_id, [...(places.get(p.slot_id) ?? []), p]));
   return {
     visible: slots.filter((s) => !s.is_folded).sort(byOrder),
     folded: slots.filter((s) => s.is_folded).sort(byOrder),
-    placeCount,
+    places,
   };
 }
 

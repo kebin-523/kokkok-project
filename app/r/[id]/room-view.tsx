@@ -219,7 +219,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               </>
             ) : (
-              <CourseBoard room={room} isHost={isHost} onToast={toast.show} />
+              <CourseBoard room={room} me={me} participants={participants} onToast={toast.show} />
             )}
           </main>
           {sheetOpen && (
