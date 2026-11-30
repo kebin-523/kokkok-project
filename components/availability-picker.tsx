@@ -140,7 +140,7 @@ export function AvailabilityPicker({
                 <span id={labelId} className="text-body2 font-semibold tabular-nums">
                   {formatKoreanDate(date)}
                 </span>
-                <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1 pt-1">
+                <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-x-1">
                   {TIME_CHIPS.map((chip) => {
                     const on = isOn(date, chip.id);
                     return (
@@ -150,12 +150,12 @@ export function AvailabilityPicker({
                         aria-pressed={on}
                         disabled={!saved}
                         onClick={() => toggle(date, chip.id)}
-                        className="group flex items-center rounded-full"
+                        className="group flex min-h-touch items-center rounded-full"
                       >
                         <span
                           className={[
-                            // 상하좌우 여백 모두 space-3 (DESIGN 7-2). 높이가 44px을 넘어 터치 영역도 충분하다
-                            "flex items-center gap-1 rounded-full border p-3 text-body2",
+                            // 여백 상하 space-2, 좌우 space-3 (DESIGN 7-2). 누르는 영역은 바깥 버튼(min-h-touch)으로 44px 확보
+                            "flex items-center gap-1 rounded-full border px-3 py-2 text-body2",
                             on
                               ? "border-purple-500 bg-primary-subtle font-semibold text-primary"
                               : "border-border bg-white font-medium text-text-secondary",
