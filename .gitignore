@@ -1,0 +1,10 @@
+# 비밀 정보
+.env
+.env.*
+
+# 의존성
+node_modules
+.next
+
+# Claude Code 개인 설정
+.claude/settings.local.json
