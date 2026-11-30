@@ -5,6 +5,8 @@
 //   node scripts/screenshot.mjs --screen 1
 //   node scripts/screenshot.mjs --screen 4 --url /r/<방id>
 //   node scripts/screenshot.mjs --login --url /r/<방id>     # 처음 한 번: 내 세션 저장
+//   node scripts/screenshot.mjs --screen 7 --next-name       # 찍지 않고 다음 파일 경로만 출력
+//                                                            # (playwright 플러그인으로 찍을 때 같은 이름 규칙을 쓰려고)
 //
 // - 375px 폭, 페이지 전체를 캡처해 docs/design-log/shots/화면N_YYYYMMDD_순번.png 로 저장한다.
 // - 화면 3~8은 "내 익명 로그인 세션"(.playwright-profile/)으로 연다. 처음엔 --login으로 저장한다.
@@ -47,6 +49,13 @@ function fail(message) {
 }
 
 if (!login && !(screen >= 1 && screen <= 8)) fail("--screen 에 화면 번호(1~8)를 넣어 주세요. 예: --screen 4");
+
+// ---- 다음 파일 이름만 알려주기 (캡처·서버 확인 없음) ----
+if (has("next-name")) {
+  console.log(path.relative(ROOT, nextShotPath()).split(path.sep).join("/"));
+  process.exit(0);
+}
+
 if (!urlPath) fail("--url 에 방 주소를 넣어 주세요. 예: --url /r/<방id>");
 
 // ---- 개발 서버 확인 ----

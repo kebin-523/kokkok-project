@@ -54,7 +54,11 @@ git diff -- app components
 
 ### ③ 스크린샷 찍기
 
-개발 서버(`npm run dev`, http://localhost:3000)가 켜져 있어야 한다.
+개발 서버(`npm run dev`, http://localhost:3000)가 켜져 있어야 한다. 방법은 두 가지이고 **기본은 A**다.
+
+#### A. 스크립트 (기본)
+
+매번 같은 조건으로 찍혀 단계끼리 비교하기 좋다.
 
 ```bash
 node scripts/screenshot.mjs --screen <번호> [--url /r/<방id>]
@@ -65,6 +69,36 @@ node scripts/screenshot.mjs --screen <번호> [--url /r/<방id>]
 - "저장된 세션이 없어요"가 나오면 사용자에게 다음을 직접 실행해 달라고 안내한다 (브라우저 창이 열린다):
   `! node scripts/screenshot.mjs --login --url /r/<방id>`
 - 출력된 마지막 줄이 저장된 파일 경로다 (예: `docs/design-log/shots/화면4_20261201_01.png`).
+
+#### B. playwright 플러그인 (보조)
+
+다음 중 하나일 때만 쓴다.
+- 스크립트가 가지 못하는 화면 상태다 (오류 문구, 캐릭터 시트, 확정 시트, 투표자 시트, 특정 칸·후보를 펼친 상태 등). 스크립트가 가는 상태는 화면 4 `겹치는 시간` 탭, 화면 6 첫 칸 제안 시트, 화면 8 지도뿐이다.
+- 사용자가 "이 상태로 찍어줘"처럼 특정 상태를 요청했다.
+- 스크립트가 실패했고 원인이 화면 상태 진입이다 (서버 꺼짐·세션 없음은 B로 우회하지 말고 A의 안내를 따른다).
+
+순서 (도구 이름은 `mcp__plugin_playwright_playwright__*`):
+1. 파일 이름을 먼저 받는다. 이름 규칙을 A와 같게 맞추기 위해서다.
+   `node scripts/screenshot.mjs --screen <번호> --next-name` → 예: `docs/design-log/shots/화면7_20261201_02.png`
+2. 화면 크기를 스크립트와 같게 맞춘다 — 375 × 812, **2배 해상도**. 플러그인 브라우저는 기본 배율이 1이라 `browser_resize`만 쓰면 375px 이미지가 되므로, `browser_run_code_unsafe`로 배율까지 바꾼다:
+   ```js
+   async (page) => {
+     const cdp = await page.context().newCDPSession(page);
+     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+   }
+   ```
+   (같은 코드 안에서 `page.goto`와 조작까지 이어서 해도 된다. 결과 이미지는 750px 폭이어야 한다)
+3. `browser_navigate` 로 화면 주소를 연다. `browser_snapshot` 으로 화면을 읽고 `browser_click` / `browser_type` 등으로 원하는 상태까지 조작한다.
+   - 플러그인 브라우저는 `.playwright-profile` 세션을 쓰지 않는다. 제안자 화면이 필요하면 플러그인 브라우저에서 방을 만들거나 들어가 둔다. 이때 생기는 데이터는 사용자의 개발 DB에 남으니, 새 방·참여자를 만들기 전에 사용자에게 알린다.
+   - 입력이 필요한 상태(빈칸 오류 등)는 화면 동작만 하고, 실제로 방을 만들거나 콕하는 등 데이터를 바꾸는 버튼은 사용자가 원할 때만 누른다.
+4. 개발 모드 "N" 버튼을 숨긴다 — `browser_evaluate`:
+   `() => { const s = document.createElement('style'); s.textContent = 'nextjs-portal{display:none!important}'; document.head.appendChild(s); }`
+5. `browser_take_screenshot` — `filename`: 1번에서 받은 경로, `fullPage`: true, `scale`: "device" (스크립트와 같은 2배 해상도)
+   - 시트처럼 화면에 떠 있는 요소가 있으면 `fullPage` 대신 화면 그대로(`fullPage` 생략) 찍는다.
+6. 저장된 파일을 Read로 열어 의도한 상태가 찍혔는지 확인한다. 아니면 지우고 다시 찍는다.
+7. 다 쓰면 `browser_close`.
+
+B로 찍었으면 ④의 기록에 **찍은 방법** 줄을 꼭 남긴다.
 
 ### ④ 기록 파일에 단계 추가
 
@@ -79,6 +113,7 @@ node scripts/screenshot.mjs --screen <번호> [--url /r/<방id>]
 - **근거 문서**: DESIGN 7-2, PRD 7-2
 - **[확인 필요 결정]**: DESIGN 12장 #6 `하루 종일` chip 처리 → 전체 선택 바로가기   ← 해당할 때만
 - **바뀐 파일**: `components/availability-picker.tsx`
+- **찍은 방법**: playwright 플러그인 — 빈칸으로 "약속 만들기"를 누른 오류 상태   ← B로 찍었을 때만
 - **스크린샷**: ![화면4 단계 N](shots/화면4_20261201_01.png)
 ```
 
