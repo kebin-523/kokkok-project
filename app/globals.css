@@ -112,6 +112,14 @@
   --ease-*: initial;
   --container-*: initial;
   --animate-*: initial;
+
+  /* 로딩 표시용 회전 하나만 둔다 (DESIGN 7-1 Loading). 모션 줄이기 설정에서는 아래 규칙으로 꺼진다 */
+  --animate-spin: spin 1s linear infinite;
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
 
 /*
@@ -174,6 +182,12 @@
   --spacing-gutter: var(--layout-gutter);
   /* 터치 영역 최소 44px (DESIGN 0장·10장) */
   --spacing-touch: 44px;
+  /* 입력창·L 버튼 높이 52px (DESIGN 7-1, 7-3) */
+  --spacing-control-l: 52px;
+  /* 캐릭터 스티커 지름 (DESIGN 7-9) */
+  --spacing-sticker-s: var(--sticker-s);
+  --spacing-sticker-m: var(--sticker-m);
+  --spacing-sticker-l: var(--sticker-l);
 
   /* 모서리 · 그림자 */
   --radius-sm: var(--radius-sm);

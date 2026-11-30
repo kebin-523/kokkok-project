@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img">
+  <title>알약</title>
+  <defs><clipPath id="clip-sky-capsule"><circle cx="50" cy="50" r="50"/></clipPath></defs>
+  <g clip-path="url(#clip-sky-capsule)">
+    <rect width="100" height="100" fill="#191F28"/>
+    <path d="M31 33 A19 19 0 0 1 69 33 V67 A19 19 0 0 1 31 67Z" fill="#4CB8F5" transform="rotate(30 50 50)"/>
+    <g transform="rotate(30 50 50)">
+      <ellipse cx="40.5" cy="50" rx="5.2" ry="7.8" fill="#191F28"/>
+      <ellipse cx="59.5" cy="50" rx="5.2" ry="7.8" fill="#191F28"/>
+      <circle cx="42.5" cy="47" r="2.1" fill="#FFFFFF"/>
+      <circle cx="61.5" cy="47" r="2.1" fill="#FFFFFF"/>
+    </g>
+  </g>
+</svg>
