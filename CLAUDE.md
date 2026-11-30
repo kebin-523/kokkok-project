@@ -20,7 +20,7 @@
 - **Next.js + Supabase** (PostgreSQL, 익명 로그인, RLS)
 - **Tailwind CSS** (DESIGN.md 11장 CSS 변수에 연결해서 사용 · 4장 참고)
 - 아이콘: `lucide-react`
-- 지도·장소 검색: **카카오맵** (API 조건 미검증)
+- 지도·장소 검색: **카카오맵** (2026-12-01 테스트 완료). 장소 검색은 서버(`/api/places/search`)에서 REST API로 호출하고, 지도는 JavaScript SDK로 그린다
 - 글꼴: SUIT (CDN 주소 `[확인 필요]` DESIGN 12장)
 - 실행·빌드 명령어: `npm run dev` (개발 서버 :3000) / `npm run build` / `npm run lint`
 - Next.js 16 (App Router, Cache Components 켜짐). 기억과 다를 수 있으니 `AGENTS.md` 안내대로 `node_modules/next/dist/docs/`를 먼저 확인한다
@@ -29,7 +29,7 @@
 ## 3. 작업 방식 (가장 중요)
 
 ### 3-1. 개발 순서
-1. **카카오맵 API 연결 테스트를 가장 먼저 한다.** (PRD 리스크 1순위)
+1. ~~**카카오맵 API 연결 테스트를 가장 먼저 한다.**~~ → 완료 (2026-12-01, 테스트 페이지 `/dev/kakao`)
    - 장소 검색 API: 장소명으로 검색했을 때 장소명·주소·좌표를 받을 수 있는지
    - 지도 API: 웹에서 핀 표시, 핀 사이 선 표시, 핀 모양 변경이 되는지
    - 결과를 사용자에게 보고하고, 확인받은 뒤 화면 작업을 시작한다.
@@ -56,7 +56,6 @@
   - 주석 형식: `// TODO(확인 필요): 무엇을 확인해야 하는지`
 
 대표 항목:
-- 카카오맵 장소 검색 API 제공 항목 — 확인 전에는 `places` 컬럼을 늘리지 않는다
 - Supabase 익명 로그인 사용 가능 여부 — 불가하면 RLS 설계 전체 재작성
 - SUIT 웹폰트 CDN 주소 — 추측해서 넣지 않는다
 - 실시간 반영 여부 (DB 8장)

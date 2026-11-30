@@ -110,7 +110,7 @@ export function KakaoMapTest() {
           "flex items-center justify-center rounded-full border-2 border-white shadow-float font-semibold tabular-nums",
           state === "now" && "size-10 bg-primary text-on-primary text-body1",
           state === "next" && "size-8 bg-primary text-on-primary text-body2",
-          // TODO(확인 필요): 지난 핀(--gray-300) 위 숫자 색. 흰 글자는 대비가 낮아 임시로 gray-900 사용
+          // 지난 핀: --gray-300 배경 + --gray-900 숫자 (DESIGN 8장 화면 8)
           state === "past" && "size-8 bg-gray-300 text-gray-900 text-body2",
         ]
           .filter(Boolean)
