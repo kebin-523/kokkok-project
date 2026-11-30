@@ -2,7 +2,7 @@
 
 // 화면 4. 겹치는 시간 확인 + 확정 (제안자) — PRD 7-2, DESIGN 8장 화면 4
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, CircleAlert, Link as LinkIcon, Users } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Link as LinkIcon, Users } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { Button } from "@/components/button";
 import { CharacterSticker } from "@/components/character-sticker";
@@ -476,46 +476,79 @@ function ConfirmSheet({
       }
     >
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <p className="text-title2 tabular-nums">
-            {formatKoreanDate(cell.date)} {chip.label}
-          </p>
-          <p className="text-body2 text-text-secondary tabular-nums">
-            {participants.length}명 중 {yes.length}명이 돼요
-          </p>
+        {/* 위계: 언제(제목2) + 사람 정보 한 덩어리(왼쪽) ↔ 되는 사람 캐릭터 M(오른쪽) → 시작 시간 → 확정 안내 */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-title2 tabular-nums">
+              {formatKoreanDate(cell.date)} {chip.label}
+            </p>
+            <p className="text-body2 text-text-secondary tabular-nums">
+              {participants.length}명 중 <span className="font-semibold text-text-primary">{yes.length}명</span>이 돼요
+              {yes.length > 0 && <span className="sr-only"> ({yes.map((p) => p.nickname).join(", ")})</span>}
+            </p>
+            <p className="text-caption text-text-tertiary">
+              {no.length > 0 ? `안 되는 사람: ${no.map((p) => p.nickname).join(", ")}` : "모두 돼요"}
+            </p>
+          </div>
+          {yes.length > 0 && (
+            <span className="flex shrink-0 items-center" aria-hidden>
+              {yes.slice(0, MAX_CARD_STICKERS).map((p, i) => (
+                <CharacterSticker
+                  key={p.id}
+                  characterId={p.character_id}
+                  participantId={p.id}
+                  nickname=""
+                  size="m"
+                  className={i > 0 ? "-ml-2" : ""}
+                />
+              ))}
+              {yes.length > MAX_CARD_STICKERS && (
+                <span className="-ml-2 flex size-sticker-m items-center justify-center rounded-full border-2 border-white bg-gray-100 text-caption text-text-secondary tabular-nums">
+                  +{yes.length - MAX_CARD_STICKERS}
+                </span>
+              )}
+            </span>
+          )}
         </div>
 
-        {yes.length > 0 && (
-          <ul aria-label="되는 사람" className="flex flex-wrap gap-x-3 gap-y-2">
-            {yes.map((p) => (
-              <li key={p.id} className="flex items-center gap-1 text-body2">
-                <CharacterSticker characterId={p.character_id} participantId={p.id} nickname={p.nickname} size="s" />
-                {p.nickname}
-              </li>
-            ))}
-          </ul>
-        )}
-        {no.length > 0 && (
-          <p className="text-caption text-text-tertiary">안 되는 사람: {no.map((p) => p.nickname).join(", ")}</p>
-        )}
-
-        <label className="flex flex-col gap-2">
-          <span className="text-body2 font-semibold">시작 시간</span>
-          <select
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
-            className="h-control-l w-full rounded-md border border-border bg-surface px-4 text-body1 tabular-nums outline-none focus:border-2 focus:border-purple-500"
-          >
-            {options.map((t) => (
-              <option key={t} value={t}>
-                {formatKoreanTime(t)}
-              </option>
-            ))}
-          </select>
-          <span className="text-caption text-text-tertiary">
-            {chip.label} 시간대 안에서 30분 단위로 고를 수 있어요
+        {/* 시작 시간: 가로 한 줄 chip, 넘치면 가로 스크롤 (2026-12-01 변경 · DESIGN 7-2 Chip 모양) */}
+        <div className="flex flex-col gap-2">
+          <span id="start-time-label" className="text-body2 font-semibold">
+            시작 시간
           </span>
-        </label>
+          {/* 시트 양 끝까지 펼쳐 스크롤하고, 오른쪽에 반쯤 걸친 chip으로 더 있다는 걸 보여준다 */}
+          <div
+            role="radiogroup"
+            aria-labelledby="start-time-label"
+            className="no-scrollbar -mx-gutter flex gap-1 overflow-x-auto px-gutter"
+          >
+            {options.map((t) => {
+              const on = startTime === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setStartTime(t)}
+                  className="group flex min-h-touch shrink-0 items-center rounded-full"
+                >
+                  <span
+                    className={[
+                      "flex items-center gap-1 rounded-full border px-3 py-2 text-body2 whitespace-nowrap tabular-nums",
+                      on
+                        ? "border-purple-500 bg-primary-subtle font-semibold text-primary"
+                        : "border-border bg-white font-medium text-text-secondary",
+                    ].join(" ")}
+                  >
+                    {on && <Check size={16} aria-hidden />}
+                    {formatKoreanTime(t)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <p className="text-caption text-text-secondary">
           확정하면 다시 바꿀 수 없어요. 확정한 시간에 맞춰 코스 칸이 정해져요.
