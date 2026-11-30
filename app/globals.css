@@ -1,0 +1,303 @@
+@import "tailwindcss";
+
+/*
+ * 디자인 토큰 — DESIGN.md 11장을 그대로 옮긴 것. 값을 바꾸려면 DESIGN.md부터 고친다.
+ * SUIT 웹폰트 CDN 주소는 아직 확인 전이라 불러오지 않는다. (DESIGN 12장 #1)
+ * TODO(확인 필요): SUIT CDN 주소 확인 후 @font-face 또는 <link> 추가
+ */
+:root {
+  /* Purple */
+  --purple-50: #F5F3FF;
+  --purple-100: #EBE5FF;
+  --purple-200: #D6CBFF;
+  --purple-300: #B9A6FF;
+  --purple-400: #9B7FFF;
+  --purple-500: #7C5CFA;
+  --purple-600: #6A45F0;
+  --purple-700: #5B35D9;
+
+  /* Gray */
+  --gray-900: #191F28;
+  --gray-700: #4E5968;
+  --gray-500: #6B7684;
+  --gray-300: #B0B8C1;
+  --gray-200: #E5E8EB;
+  --gray-100: #F2F4F6;
+  --gray-50: #F9FAFB;
+  --white: #FFFFFF;
+
+  /* Character (사용자 캐릭터 전용) */
+  --char-red: #F25C54;
+  --char-orange: #FF9F43;
+  --char-yellow: #FFD23F;
+  --char-green: #3DBE6E;
+  --char-sky: #4CB8F5;
+  --char-pink: #FF8FC0;
+  --char-bg: var(--gray-900);
+  --char-face: var(--gray-900);
+  --char-highlight: var(--white);
+
+  /* 칸 종류 색 (DESIGN 2-6 · 2026-12-01 추가) — 지도 핀·칸 아이콘 전용. 흰 아이콘이 올라가도 대비 4.5:1 이상 */
+  /* TODO(확인 필요): 칸 종류 색 4개는 초안. 실제 지도 위에서 보고 사용자 확정 필요 */
+  --slot-lunch: #C2570C;
+  --slot-cafe: #8A5A44;
+  --slot-shopping: #0F7C80;
+  --slot-dinner: #2F4A8A;
+
+  /* Sticker */
+  --sticker-s: 24px;
+  --sticker-m: 32px;
+  --sticker-l: 56px;
+  --sticker-overlap: -8px;
+
+  /* Semantic */
+  --color-success: #16804A;
+  --color-error: #D93A3F;
+
+  /* Role */
+  --color-bg-page: var(--gray-50);
+  --color-bg-surface: var(--white);
+  --color-bg-disabled: var(--gray-100);
+  --color-text-primary: var(--gray-900);
+  --color-text-secondary: var(--gray-700);
+  --color-text-tertiary: var(--gray-500);
+  --color-text-disabled: var(--gray-300);
+  --color-text-on-primary: var(--white);
+  --color-border: var(--gray-200);
+  --color-primary: var(--purple-600);
+  --color-primary-pressed: var(--purple-700);
+  --color-primary-subtle: var(--purple-50);
+  --color-brand: var(--purple-500);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Shadow */
+  --shadow-card: 0 1px 3px rgba(25, 31, 40, 0.08);
+  --shadow-float: 0 4px 16px rgba(25, 31, 40, 0.12);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-stamp: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-stamp: cubic-bezier(0.3, 0, 0.2, 1.3);
+
+  /* Layout */
+  --layout-max-width: 480px;
+  --layout-gutter: var(--space-5);
+
+  /* Font */
+  --font-family: "SUIT", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+/*
+ * Tailwind 테마 연결.
+ * 기본 팔레트·간격·모서리·그림자를 모두 지우고(initial) 위 토큰만 클래스 이름으로 연결한다.
+ * 그래서 bg-purple-500 같은 Tailwind 기본 색은 아예 만들어지지 않는다.
+ */
+@theme {
+  --color-*: initial;
+  --spacing: initial;
+  --spacing-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+  --ease-*: initial;
+  --container-*: initial;
+  --animate-*: initial;
+
+  /* 로딩 표시용 회전 하나만 둔다 (DESIGN 7-1 Loading). 모션 줄이기 설정에서는 아래 규칙으로 꺼진다 */
+  --animate-spin: spin 1s linear infinite;
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/*
+ * 주의: 역할 토큰은 이름이 Tailwind 이름과 같아서(--color-primary 등)
+ * Tailwind가 @layer theme 안에 `--color-primary: var(--color-primary)`를 만든다.
+ * 위의 :root 는 레이어 밖이라 항상 이기므로 값은 DESIGN 토큰이 그대로 쓰인다.
+ * 이 파일에서 :root 블록을 @layer 안으로 옮기지 않는다.
+ */
+@theme inline {
+  /* 팔레트 (원색 토큰) */
+  --color-purple-50: var(--purple-50);
+  --color-purple-100: var(--purple-100);
+  --color-purple-200: var(--purple-200);
+  --color-purple-300: var(--purple-300);
+  --color-purple-400: var(--purple-400);
+  --color-purple-500: var(--purple-500);
+  --color-purple-600: var(--purple-600);
+  --color-purple-700: var(--purple-700);
+  --color-gray-900: var(--gray-900);
+  --color-gray-700: var(--gray-700);
+  --color-gray-500: var(--gray-500);
+  --color-gray-300: var(--gray-300);
+  --color-gray-200: var(--gray-200);
+  --color-gray-100: var(--gray-100);
+  --color-gray-50: var(--gray-50);
+  --color-white: var(--white);
+  --color-char-red: var(--char-red);
+  --color-char-orange: var(--char-orange);
+  --color-char-yellow: var(--char-yellow);
+  --color-char-green: var(--char-green);
+  --color-char-sky: var(--char-sky);
+  --color-char-pink: var(--char-pink);
+  --color-slot-lunch: var(--slot-lunch);
+  --color-slot-cafe: var(--slot-cafe);
+  --color-slot-shopping: var(--slot-shopping);
+  --color-slot-dinner: var(--slot-dinner);
+
+  /* 역할 토큰 (컴포넌트에서는 이쪽을 우선) — 예: bg-primary, text-secondary, bg-page */
+  --color-success: var(--color-success);
+  --color-error: var(--color-error);
+  --color-page: var(--color-bg-page);
+  --color-surface: var(--color-bg-surface);
+  --color-disabled-bg: var(--color-bg-disabled);
+  --color-primary: var(--color-primary);
+  --color-primary-pressed: var(--color-primary-pressed);
+  --color-primary-subtle: var(--color-primary-subtle);
+  --color-brand: var(--color-brand);
+  --color-border: var(--color-border);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-tertiary: var(--color-text-tertiary);
+  --color-text-disabled: var(--color-text-disabled);
+  --color-on-primary: var(--color-text-on-primary);
+
+  /* 간격 — p-4 = 16px 처럼 토큰 번호 그대로 */
+  /* 0은 토큰이 아니지만 bottom-0, inset-x-0, p-0 같은 '없음' 값에 필요하다 */
+  --spacing-0: 0px;
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-10: var(--space-10);
+  --spacing-gutter: var(--layout-gutter);
+  /* 터치 영역 최소 44px (DESIGN 0장·10장) */
+  --spacing-touch: 44px;
+  /* 입력창·L 버튼 높이 52px (DESIGN 7-1, 7-3) */
+  --spacing-control-l: 52px;
+  /* 캐릭터 스티커 지름 (DESIGN 7-9) */
+  --spacing-sticker-s: var(--sticker-s);
+  --spacing-sticker-m: var(--sticker-m);
+  --spacing-sticker-l: var(--sticker-l);
+  /* 콕 버튼 최소 폭 64px (DESIGN 7-10) */
+  --spacing-kok-min: 64px;
+
+  /* 모서리 · 그림자 */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-full: var(--radius-full);
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+
+  /* 모션 */
+  --ease-standard: var(--ease-standard);
+  --ease-stamp: var(--ease-stamp);
+
+  /* 레이아웃 · 글꼴 */
+  --container-layout: var(--layout-max-width);
+  --font-sans: var(--font-family);
+
+  /* 타이포그래피 — DESIGN.md 3장 */
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+  --text-display--font-weight: 700;
+  --text-title1: 22px;
+  --text-title1--line-height: 30px;
+  --text-title1--font-weight: 700;
+  --text-title2: 18px;
+  --text-title2--line-height: 26px;
+  --text-title2--font-weight: 600;
+  --text-body1: 16px;
+  --text-body1--line-height: 24px;
+  --text-body2: 14px;
+  --text-body2--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
+}
+
+html {
+  background: var(--color-bg-page);
+}
+
+body {
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  -webkit-font-smoothing: antialiased;
+  /* 한국어는 단어 중간에서 줄을 바꾸지 않는다. 긴 링크 등은 넘치면 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 콕 찍힘 모션 (DESIGN 7-11) — 스티커에 --sticker-tilt(참여자별 고정 기울기)를 넣어 쓴다 */
+@keyframes kok-stamp {
+  0% { transform: scale(1.4) rotate(var(--sticker-tilt)); opacity: 0; }
+  60% { transform: scale(0.9) rotate(var(--sticker-tilt)); opacity: 1; }
+  100% { transform: scale(1) rotate(var(--sticker-tilt)); opacity: 1; }
+}
+.sticker--stamp {
+  animation: kok-stamp var(--duration-stamp) var(--ease-stamp) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sticker--stamp { animation: none; }
+}
+
+/* 가로 스크롤 줄에서 스크롤바 숨기기 (스크롤은 그대로) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 내가 콕한 후보 카드 테두리 --purple-200 1.5px (DESIGN 7-4) */
+.place-card--voted {
+  box-shadow: inset 0 0 0 1.5px var(--purple-200), var(--shadow-card);
+}
+
+/*
+ * 키보드 포커스는 항상 보이게.
+ * @layer base 안에 두어야 입력칸의 outline-none(유틸리티)이 이긴다.
+ * 입력칸은 자기 테두리로 포커스를 보여 주므로(DESIGN 7-3: --purple-500 2px, 오류면 --color-error) 바깥 윤곽선이 겹치지 않게 한다.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
