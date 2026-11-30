@@ -159,3 +159,4 @@
 
 - 훅이 `docs/ai-log/YYYY-MM-DD.md`에 자동으로 남긴다 (프롬프트 + 바뀐 파일 경로). 이 폴더를 직접 고치지 않는다.
 - 회고 요약은 `/ai-retro`로 만든다.
+- 화면 디자인을 바꾸면 `/design-log`로 단계별 기록을 남긴다 (`docs/design-log/`, 스크린샷은 `node scripts/screenshot.mjs`). 화면 파일만 바뀌고 기록이 없으면 Stop 훅이 알려 준다. "왜 바꿨나"는 사용자가 말한 이유만 적는다.

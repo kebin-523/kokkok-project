@@ -14,3 +14,7 @@ next-env.d.ts
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# 디자인 기록 도구 (개인 세션·알림 상태)
+.playwright-profile/
+.claude/.design-log-notified

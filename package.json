@@ -23,6 +23,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "kakao.maps.d.ts": "^0.1.40",
+    "playwright": "^1.65.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
