@@ -212,7 +212,14 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                 >
                   {/* 시간 확정 전에는 시간 정하기만 보여준다. 장소 단계는 상단 단계 표시로만 알린다 (2026-12-01 결정) */}
                   {isHost && hostTab === "overlap" ? (
-                    <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
+                    <TimeHeatmap
+                      room={room}
+                      me={me}
+                      participants={participants}
+                      onConfirmed={load}
+                      onToast={toast.show}
+                      onGoMine={() => setTab("mine")}
+                    />
                   ) : (
                     <AvailabilityPicker
                       room={room}
