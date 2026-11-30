@@ -7,7 +7,8 @@ import { Button, buttonClass } from "@/components/button";
 import { CharacterSticker } from "@/components/character-sticker";
 import { Toast, useToast } from "@/components/toast";
 import { DATE_RANGE_MAX_DAYS, NICKNAME_MAX, ROOM_NAME_MAX, type CharacterId } from "@/lib/constants";
-import { addDays, daysInclusive, formatKoreanDate } from "@/lib/date";
+import { daysInclusive, formatKoreanDate } from "@/lib/date";
+import { DateRangeCalendar, rangeSummary } from "@/components/date-range-calendar";
 import { ensureSignedIn, getSupabase } from "@/lib/supabase/client";
 import { errorMessage } from "@/lib/errors";
 
@@ -28,7 +29,8 @@ function validate(name: string, start: string, end: string, nickname: string, to
   if (!name.trim()) errors.name = "약속 이름을 입력해 주세요";
   else if (name.trim().length > ROOM_NAME_MAX) errors.name = `약속 이름은 ${ROOM_NAME_MAX}자까지 쓸 수 있어요`;
 
-  if (!start || !end) errors.dates = "날짜 후보를 골라 주세요";
+  if (!start) errors.dates = "날짜 후보를 골라 주세요";
+  else if (!end) errors.dates = "끝 날짜도 골라 주세요. 하루만이면 같은 날짜를 한 번 더 눌러 주세요";
   else if (start < today) errors.dates = "오늘 이후 날짜를 골라 주세요";
   else if (end < start) errors.dates = "끝 날짜를 시작 날짜 뒤로 골라 주세요";
   else if (daysInclusive(start, end) > DATE_RANGE_MAX_DAYS)
@@ -105,8 +107,6 @@ export function CreateRoom({ today }: { today: string }) {
 
   if (created) return <RoomCreated created={created} />;
 
-  const rangeDays = dateStart && dateEnd && dateEnd >= dateStart ? daysInclusive(dateStart, dateEnd) : 0;
-
   return (
     <form onSubmit={onSubmit} noValidate className="flex min-h-dvh flex-col">
       <div className="flex flex-1 flex-col gap-8 px-gutter pt-10 pb-8">
@@ -141,36 +141,25 @@ export function CreateRoom({ today }: { today: string }) {
 
         <fieldset className="flex flex-col gap-2" aria-describedby="dates-help">
           <legend className="mb-2 text-body2 font-semibold">날짜 후보</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <DateInput
-              id="field-dates"
-              label="시작"
-              value={dateStart}
-              min={today}
-              invalid={Boolean(errors.dates)}
-              onChange={(v) => {
-                setDateStart(v);
-                // 시작을 바꾸면 끝 날짜가 범위를 벗어나지 않게 맞춘다
-                if (dateEnd && (dateEnd < v || daysInclusive(v, dateEnd) > DATE_RANGE_MAX_DAYS)) setDateEnd("");
-              }}
-            />
-            <DateInput
-              id="field-dates-end"
-              label="끝"
-              value={dateEnd}
-              min={dateStart || today}
-              max={dateStart ? addDays(dateStart, DATE_RANGE_MAX_DAYS - 1) : undefined}
-              invalid={Boolean(errors.dates)}
-              onChange={setDateEnd}
-            />
-          </div>
+          <DateRangeCalendar
+            id="field-dates"
+            today={today}
+            start={dateStart}
+            end={dateEnd}
+            maxDays={DATE_RANGE_MAX_DAYS}
+            invalid={Boolean(errors.dates)}
+            describedBy="dates-help"
+            onChange={(s, e) => {
+              setDateStart(s);
+              setDateEnd(e);
+              if (errors.dates && s && e) setErrors((prev) => ({ ...prev, dates: undefined }));
+            }}
+          />
           {errors.dates ? (
             <ErrorText id="dates-help">{errors.dates}</ErrorText>
           ) : (
-            <p id="dates-help" className="text-caption text-text-tertiary tabular-nums">
-              {rangeDays > 0
-                ? `${formatKoreanDate(dateStart)} ~ ${formatKoreanDate(dateEnd)}, ${rangeDays}일`
-                : `최대 ${DATE_RANGE_MAX_DAYS}일까지 고를 수 있어요`}
+            <p id="dates-help" aria-live="polite" className="text-caption text-text-tertiary tabular-nums">
+              {rangeSummary(dateStart, dateEnd, DATE_RANGE_MAX_DAYS)}
             </p>
           )}
         </fieldset>
@@ -318,41 +307,6 @@ function Field({
         )
       )}
     </div>
-  );
-}
-
-function DateInput({
-  id,
-  label,
-  value,
-  min,
-  max,
-  invalid,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  invalid: boolean;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label htmlFor={id} className="flex flex-col gap-1">
-      <span className="text-caption text-text-tertiary">{label}</span>
-      <input
-        id={id}
-        type="date"
-        value={value}
-        min={min}
-        max={max}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={invalid}
-        aria-describedby="dates-help"
-        className={`${inputClass(invalid)} tabular-nums`}
-      />
-    </label>
   );
 }
 

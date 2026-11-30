@@ -228,6 +228,7 @@
 | 칸 추가 / 삭제 | `Plus`, `Trash2` |
 | 순서 변경 | `GripVertical` (순서 바꾸기 모드 열기), `ArrowUp`·`ArrowDown` (한 칸 위·아래로 · 2026-12-01 추가) |
 | 펼치기 / 접기 | `ChevronDown`, `ChevronUp` |
+| 달 이동 (날짜 달력) | `ChevronLeft`, `ChevronRight` (2026-12-01 추가) |
 | 길찾기 | `Navigation` |
 | 검색 | `Search` |
 
