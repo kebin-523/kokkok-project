@@ -22,7 +22,9 @@
 - 아이콘: `lucide-react`
 - 지도·장소 검색: **카카오맵** (API 조건 미검증)
 - 글꼴: SUIT (CDN 주소 `[확인 필요]` DESIGN 12장)
-- 실행·빌드 명령어: `TODO: 프로젝트 생성 후 채우기`
+- 실행·빌드 명령어: `npm run dev` (개발 서버 :3000) / `npm run build` / `npm run lint`
+- Next.js 16 (App Router, Cache Components 켜짐). 기억과 다를 수 있으니 `AGENTS.md` 안내대로 `node_modules/next/dist/docs/`를 먼저 확인한다
+- 환경 변수: `.env.example`을 `.env.local`로 복사해 채운다
 
 ## 3. 작업 방식 (가장 중요)
 
