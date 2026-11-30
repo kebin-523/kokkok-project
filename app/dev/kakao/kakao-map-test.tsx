@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleCheck, CircleAlert, CircleDashed, MapPin, Search, Trash2, ChevronDown } from "lucide-react";
 import { loadKakaoMaps } from "@/lib/kakao/load-sdk";
-import type { KakaoPlace, PlaceSearchResult } from "@/lib/kakao/types";
+import type { KakaoPlace } from "@/lib/kakao/types";
+import { searchPlaces } from "@/lib/places";
 
 type SearchMode = "rest" | "sdk";
 type PinMode = "custom" | "default";
@@ -136,10 +137,8 @@ export function KakaoMapTest() {
   }
 
   async function searchRest(q: string): Promise<KakaoPlace[]> {
-    const res = await fetch(`/api/places/search?${new URLSearchParams({ query: q })}`);
-    const data = (await res.json()) as PlaceSearchResult;
-    if (!data.ok) throw new Error(data.message);
-    return data.places;
+    // 서버가 로그인 토큰을 확인하므로 서비스 화면과 같은 함수를 쓴다
+    return searchPlaces(q);
   }
 
   function searchSdk(q: string): Promise<KakaoPlace[]> {

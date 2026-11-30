@@ -1,5 +1,7 @@
 // 장소 검색 (카카오 로컬 API "키워드로 장소 검색"을 서버에서 대신 호출)
 // REST API 키는 서버 전용이라 브라우저에 노출하지 않는다. (CLAUDE.md 6-4)
+// 카카오 사용량을 외부에서 소진하지 못하도록 Supabase 로그인 토큰이 있는 요청만 받는다.
+import { createClient } from "@supabase/supabase-js";
 import type { KakaoKeywordSearchResponse, PlaceSearchResult } from "@/lib/kakao/types";
 
 const KAKAO_KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
@@ -9,7 +11,31 @@ function fail(message: string, status: number) {
   return Response.json({ ok: false, message } satisfies PlaceSearchResult, { status });
 }
 
+/** Authorization: Bearer <access_token> 가 유효한 Supabase 로그인(익명 포함)인지 확인 */
+async function isSignedIn(request: Request): Promise<boolean> {
+  const header = request.headers.get("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) return false;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return false;
+
+  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  try {
+    const { data, error } = await supabase.auth.getClaims(token);
+    return !error && Boolean(data?.claims?.sub);
+  } catch {
+    // 형식이 깨진 토큰은 예외를 던진다 → 로그인 안 된 것으로 처리
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
+  if (!(await isSignedIn(request))) {
+    return fail("로그인 정보를 확인하지 못했어요. 페이지를 새로고침한 뒤 다시 검색해 주세요.", 401);
+  }
+
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get("query") ?? "").trim();
   const page = searchParams.get("page") ?? "1";

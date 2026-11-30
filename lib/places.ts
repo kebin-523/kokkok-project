@@ -1,6 +1,6 @@
 // 장소 후보 (화면 6). 카카오 응답 → places 컬럼 연결은 DB.md 3-5 표를 따른다.
 import type { KakaoPlace, PlaceSearchResult } from "@/lib/kakao/types";
-import { getSupabase } from "@/lib/supabase/client";
+import { ensureSignedIn, getSupabase } from "@/lib/supabase/client";
 
 export const LINK_PLACE_NAME_MAX = 30; // 2026-12-01 결정
 
@@ -37,8 +37,13 @@ export function linkDomain(url: string | null): string {
   return safe ? new URL(safe).hostname.replace(/^www\./, "") : "";
 }
 
+/** 장소 검색 (서버 /api/places/search). 로그인 토큰을 함께 보내야 서버가 검색해 준다. */
 export async function searchPlaces(query: string): Promise<KakaoPlace[]> {
-  const res = await fetch(`/api/places/search?${new URLSearchParams({ query })}`);
+  await ensureSignedIn();
+  const { data: auth } = await getSupabase().auth.getSession();
+  const res = await fetch(`/api/places/search?${new URLSearchParams({ query })}`, {
+    headers: auth.session ? { Authorization: `Bearer ${auth.session.access_token}` } : {},
+  });
   const data = (await res.json()) as PlaceSearchResult;
   if (!data.ok) throw new Error(data.message);
   return data.places;
