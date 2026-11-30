@@ -1,8 +1,8 @@
 "use client";
 
 // 화면 3. 가능한 시간 선택 (전원) — PRD 7-2, DESIGN 7-2 Chip
-import { useEffect, useState, type ReactNode } from "react";
-import { Check, CircleCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, CircleCheck, Users } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
 import { TIME_CHIPS } from "@/lib/constants";
@@ -21,9 +21,10 @@ type ChipId = (typeof TIME_CHIPS)[number]["id"];
 
 // 시간 범위 안내 (예: 오전 10–13시). 값은 lib/constants.ts (DB.md 4-1)
 const hour = (hhmm: string) => Number(hhmm.slice(0, 2));
-const RANGE_CAPTION = TIME_CHIPS.filter((c) => c.id !== "all_day")
-  .map((c) => `${c.label} ${hour(c.start)}–${hour(c.end)}시`)
-  .join(" · ");
+const RANGES = TIME_CHIPS.filter((c) => c.id !== "all_day").map((c) => ({
+  label: c.label,
+  time: `${hour(c.start)}–${hour(c.end)}시`,
+}));
 
 function sameSet(a: Set<string>, b: Set<string>) {
   return a.size === b.size && [...a].every((k) => b.has(k));
@@ -35,15 +36,12 @@ export function AvailabilityPicker({
   participants,
   onSaved,
   onToast,
-  children,
 }: {
   room: Room;
   me: Participant;
   participants: Participant[];
   onSaved: () => Promise<void>;
   onToast: (message: string) => void;
-  /** 하단 고정 버튼 위에 이어서 보여줄 내용 (예: 잠긴 장소 단계) */
-  children?: ReactNode;
 }) {
   const dates = datesInRange(room.date_start, room.date_end);
   const [saved, setSaved] = useState<Set<string> | null>(null);
@@ -116,24 +114,45 @@ export function AvailabilityPicker({
 
   return (
     <>
-      <section aria-labelledby="availability-title" className="flex flex-1 flex-col gap-4 px-gutter pt-6 pb-8">
-        <div className="flex flex-col gap-2">
+      <section aria-labelledby="availability-title" className="flex flex-1 flex-col gap-6 px-gutter pt-6 pb-8">
+        {/* 위계: 제목+할 일(한 덩어리) → 참고 정보(옅은 상자) → 진행 상황(목록 머리줄) → 날짜 목록 */}
+        <div className="flex flex-col gap-1">
           <h2 id="availability-title" className="text-title1">
             언제 만날 수 있어요?
           </h2>
           <p className="text-body2 text-text-secondary">되는 시간을 날짜마다 모두 골라 주세요.</p>
-          <p className="text-caption text-text-tertiary tabular-nums">
-            {RANGE_CAPTION}
-            <br />
-            하루 종일을 누르면 셋 다 골라져요
-          </p>
         </div>
 
-        <p className="flex items-center gap-1 text-body2 text-text-secondary tabular-nums">
-          {submittedBefore && <CircleCheck size={16} aria-hidden className="shrink-0 text-success" />}
-          {submittedBefore ? "제출했어요. " : ""}
-          {participants.length}명 중 {submittedCount}명이 시간을 냈어요
-        </p>
+        {/* 참고 정보: 시간대 이름은 굵게, 시각은 연하게 — 표처럼 읽힌다 */}
+        <dl
+          aria-label="시간대 안내"
+          className="flex flex-wrap justify-center gap-x-4 rounded-md bg-gray-50 px-3 py-2 text-caption tabular-nums"
+        >
+          {RANGES.map((r) => (
+            <div key={r.label} className="flex gap-1">
+              <dt className="font-semibold text-text-secondary">{r.label}</dt>
+              <dd className="text-text-tertiary">{r.time}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="flex flex-col">
+          {/* 진행 상황: 날짜 목록의 머리줄. 숫자만 진하게, 제출 여부는 아이콘+글자로 */}
+          <div className="flex min-h-touch items-center justify-between gap-2 border-b border-border">
+            <p className="flex items-center gap-1 text-caption text-text-tertiary tabular-nums">
+              <Users size={16} aria-hidden className="shrink-0" />
+              참여자
+              <span className="text-body2 font-semibold text-text-primary">
+                {submittedCount}/{participants.length}명
+              </span>
+            </p>
+            {submittedBefore && (
+              <p className="flex items-center gap-1 text-caption font-semibold text-success">
+                <CircleCheck size={16} aria-hidden className="shrink-0" />
+                제출했어요
+              </p>
+            )}
+          </div>
 
         <ul className="flex flex-col">
           {dates.map((date) => {
@@ -176,8 +195,8 @@ export function AvailabilityPicker({
             );
           })}
         </ul>
+        </div>
       </section>
-      {children}
 
       <BottomBar>
         <Button

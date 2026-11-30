@@ -11,7 +11,6 @@ import { DayTimeline } from "@/components/day-timeline";
 import { CharacterSticker } from "@/components/character-sticker";
 import { ParticipantList } from "@/components/participant-list";
 import { StageIndicator } from "@/components/stage-indicator";
-import { StageLock } from "@/components/stage-lock";
 import { TimeHeatmap } from "@/components/time-heatmap";
 import { Toast, useToast } from "@/components/toast";
 import { NICKNAME_MAX, type CharacterId } from "@/lib/constants";
@@ -211,11 +210,9 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                   aria-labelledby={isHost ? `tab-${hostTab}` : undefined}
                   className="flex flex-1 flex-col"
                 >
+                  {/* 시간 확정 전에는 시간 정하기만 보여준다. 장소 단계는 상단 단계 표시로만 알린다 (2026-12-01 결정) */}
                   {isHost && hostTab === "overlap" ? (
-                    <>
-                      <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
-                      <StageLock roomId={room.id} />
-                    </>
+                    <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
                   ) : (
                     <AvailabilityPicker
                       room={room}
@@ -223,9 +220,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                       participants={participants}
                       onSaved={load}
                       onToast={toast.show}
-                    >
-                      <StageLock roomId={room.id} />
-                    </AvailabilityPicker>
+                    />
                   )}
                 </div>
               </>

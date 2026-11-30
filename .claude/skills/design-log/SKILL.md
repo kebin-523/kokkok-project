@@ -23,7 +23,7 @@ argument-hint: "[화면번호] [바꾼 이유]"
 |---|---|---|---|
 | 1 | `화면1-방만들기.md` | `app/page.tsx`, `app/create-room.tsx` | 주소 `/` |
 | 2 | `화면2-링크로입장.md` | `app/r/[id]/room-view.tsx`(입장 폼), `participant-list`, `character-sheet`, `stage-indicator` | 참여 전 화면. 세션 없이 열림 |
-| 3 | `화면3-가능한시간선택.md` | `availability-picker`, `stage-lock` | 시간 정하기 단계 |
+| 3 | `화면3-가능한시간선택.md` | `availability-picker` | 시간 정하기 단계 |
 | 4 | `화면4-겹치는시간확인.md` | `time-heatmap` | 시간 정하기 단계, 제안자 세션 |
 | 5 | `화면5-코스칸.md` | `course-board` | 장소 정하기 단계 |
 | 6 | `화면6-후보추가.md` | `propose-sheet`, `place-card` | 장소 정하기 단계 (첫 칸의 제안 시트를 열어 찍음) |
