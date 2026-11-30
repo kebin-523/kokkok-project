@@ -132,3 +132,8 @@ export async function unconfirmSlot(slotId: string) {
   const { error } = await getSupabase().rpc("unconfirm_slot", { p_slot_id: slotId });
   if (error) throw error;
 }
+
+export async function setSlotDuration(slotId: string, minutes: number) {
+  const { error } = await getSupabase().from("course_slots").update({ duration_minutes: minutes }).eq("id", slotId);
+  if (error) throw error;
+}

@@ -1,12 +1,13 @@
 "use client";
 
 import { use, useCallback, useEffect, useState, type FormEvent } from "react";
-import { Calendar, CircleAlert, Link as LinkIcon } from "lucide-react";
+import { Calendar, ChevronDown, ChevronUp, CircleAlert, Link as LinkIcon } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
 import { AvailabilityPicker } from "@/components/availability-picker";
 import { CharacterSheet } from "@/components/character-sheet";
 import { CourseBoard } from "@/components/course-board";
+import { DayTimeline } from "@/components/day-timeline";
 import { CharacterSticker } from "@/components/character-sticker";
 import { ParticipantList } from "@/components/participant-list";
 import { StageIndicator } from "@/components/stage-indicator";
@@ -42,6 +43,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [savingCharacter, setSavingCharacter] = useState(false);
   const [tab, setTab] = useState<"mine" | "overlap" | null>(null);
+  const [showBoard, setShowBoard] = useState(false);
   const toast = useToast();
 
   const load = useCallback(async () => {
@@ -229,19 +231,35 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
               </>
             ) : (
               <>
-                {/* TODO: 화면 8 (타임라인 + 지도)이 당일 코스 단계에 들어온다. 그 전까지는 코스 칸을 그대로 보여준다 */}
                 {stage === "day" && (
-                  <p className="mx-gutter mt-6 rounded-md bg-primary-subtle px-4 py-3 text-body2 font-semibold text-primary">
-                    코스가 완성됐어요
-                  </p>
+                  <>
+                    <DayTimeline room={room} me={me} onToast={toast.show} />
+                    {/* 당일 코스에서도 칸·후보를 다시 볼 수 있다 (제안자는 여기서 칸 확정을 취소할 수 있음) */}
+                    <div className="border-t border-border px-gutter pt-4">
+                      <button
+                        type="button"
+                        aria-expanded={showBoard}
+                        aria-controls="course-board"
+                        onClick={() => setShowBoard((v) => !v)}
+                        className="flex min-h-touch w-full items-center justify-between text-body2 text-text-secondary"
+                      >
+                        칸과 후보 다시 보기
+                        {showBoard ? <ChevronUp size={20} aria-hidden /> : <ChevronDown size={20} aria-hidden />}
+                      </button>
+                    </div>
+                  </>
                 )}
-                <CourseBoard
-                  room={room}
-                  me={me}
-                  participants={participants}
-                  onToast={toast.show}
-                  onChanged={load}
-                />
+                {(stage === "place" || showBoard) && (
+                  <div id="course-board">
+                    <CourseBoard
+                      room={room}
+                      me={me}
+                      participants={participants}
+                      onToast={toast.show}
+                      onChanged={load}
+                    />
+                  </div>
+                )}
               </>
             )}
           </main>
