@@ -1,18 +1,20 @@
 "use client";
 
 import { use, useCallback, useEffect, useState, type FormEvent } from "react";
-import { Calendar, CircleAlert, Clock, Link as LinkIcon } from "lucide-react";
+import { Calendar, CircleAlert, Link as LinkIcon } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
 import { AvailabilityPicker } from "@/components/availability-picker";
 import { CharacterSheet } from "@/components/character-sheet";
+import { CourseBoard } from "@/components/course-board";
 import { CharacterSticker } from "@/components/character-sticker";
 import { ParticipantList } from "@/components/participant-list";
 import { StageIndicator } from "@/components/stage-indicator";
+import { StageLock } from "@/components/stage-lock";
 import { TimeHeatmap } from "@/components/time-heatmap";
 import { Toast, useToast } from "@/components/toast";
 import { NICKNAME_MAX, type CharacterId } from "@/lib/constants";
-import { formatKoreanDate, formatKoreanTime } from "@/lib/date";
+import { formatKoreanDate } from "@/lib/date";
 import { currentStage, fetchRoom, joinRoom, updateMyCharacter, type Participant, type Room } from "@/lib/room";
 import { ensureSignedIn } from "@/lib/supabase/client";
 import { errorMessage } from "@/lib/errors";
@@ -199,7 +201,10 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                   className="flex flex-1 flex-col"
                 >
                   {isHost && hostTab === "overlap" ? (
-                    <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
+                    <>
+                      <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
+                      <StageLock roomId={room.id} />
+                    </>
                   ) : (
                     <AvailabilityPicker
                       room={room}
@@ -207,22 +212,14 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
                       participants={participants}
                       onSaved={load}
                       onToast={toast.show}
-                    />
+                    >
+                      <StageLock roomId={room.id} />
+                    </AvailabilityPicker>
                   )}
                 </div>
               </>
             ) : (
-              // TODO: 화면 5 (코스 칸)부터 이 자리에 들어온다
-              <section className="mx-gutter mt-6 flex flex-col gap-2 rounded-lg border border-border p-4">
-                <h2 className="text-title2">시간이 정해졌어요</h2>
-                {room.confirmed_date && room.confirmed_chip && room.confirmed_start_time && (
-                  <p className="flex items-center gap-1 text-body1 font-semibold tabular-nums">
-                    <Clock size={20} aria-hidden className="shrink-0 text-primary" />
-                    {formatKoreanDate(room.confirmed_date)} {formatKoreanTime(room.confirmed_start_time)}부터
-                  </p>
-                )}
-                <p className="text-body2 text-text-secondary">장소 정하는 화면을 준비하고 있어요.</p>
-              </section>
+              <CourseBoard room={room} isHost={isHost} onToast={toast.show} />
             )}
           </main>
           {sheetOpen && (

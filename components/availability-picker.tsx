@@ -1,7 +1,7 @@
 "use client";
 
 // 화면 3. 가능한 시간 선택 (전원) — PRD 7-2, DESIGN 7-2 Chip
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleCheck } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
@@ -35,12 +35,15 @@ export function AvailabilityPicker({
   participants,
   onSaved,
   onToast,
+  children,
 }: {
   room: Room;
   me: Participant;
   participants: Participant[];
   onSaved: () => Promise<void>;
   onToast: (message: string) => void;
+  /** 하단 고정 버튼 위에 이어서 보여줄 내용 (예: 잠긴 장소 단계) */
+  children?: ReactNode;
 }) {
   const dates = datesInRange(room.date_start, room.date_end);
   const [saved, setSaved] = useState<Set<string> | null>(null);
@@ -174,6 +177,7 @@ export function AvailabilityPicker({
           })}
         </ul>
       </section>
+      {children}
 
       <BottomBar>
         <Button
