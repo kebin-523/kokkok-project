@@ -233,6 +233,9 @@ body {
   color: var(--color-text-primary);
   font-family: var(--font-family);
   -webkit-font-smoothing: antialiased;
+  /* 한국어는 단어 중간에서 줄을 바꾸지 않는다. 긴 링크 등은 넘치면 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* 키보드 포커스는 항상 보이게 */

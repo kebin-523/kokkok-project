@@ -1,0 +1,77 @@
+// 방·참여자 읽기와 현재 단계 계산
+import type { CharacterId, TimeChip } from "@/lib/constants";
+import { getSupabase } from "@/lib/supabase/client";
+
+export type Room = {
+  id: string;
+  name: string;
+  date_start: string;
+  date_end: string;
+  confirmed_date: string | null;
+  confirmed_chip: TimeChip | null;
+  confirmed_start_time: string | null;
+};
+
+export type Participant = {
+  id: string;
+  user_id: string;
+  nickname: string;
+  character_id: CharacterId;
+  role: "host" | "guest";
+  created_at: string;
+};
+
+export type Stage = "time" | "place" | "day";
+
+export const STAGES: { id: Stage; label: string }[] = [
+  { id: "time", label: "시간 정하기" },
+  { id: "place", label: "장소 정하기" },
+  { id: "day", label: "당일 코스" },
+];
+
+/** 현재 단계는 저장하지 않고 계산한다 (DB.md 6장) */
+export function currentStage(room: Room): Stage {
+  if (!room.confirmed_date) return "time";
+  // TODO(확인 필요): "당일 코스"로 넘어가는 조건 (DB.md 10장 #10). 정해질 때까지 장소 정하기로 둔다
+  return "place";
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function fetchRoom(roomId: string): Promise<{ room: Room; participants: Participant[] } | null> {
+  if (!UUID_RE.test(roomId)) return null;
+  const supabase = getSupabase();
+  const [roomRes, peopleRes] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select("id, name, date_start, date_end, confirmed_date, confirmed_chip, confirmed_start_time")
+      .eq("id", roomId)
+      .maybeSingle<Room>(),
+    supabase
+      .from("participants")
+      .select("id, user_id, nickname, character_id, role, created_at")
+      .eq("room_id", roomId)
+      .order("created_at", { ascending: true })
+      .returns<Participant[]>(),
+  ]);
+  if (roomRes.error) throw roomRes.error;
+  if (peopleRes.error) throw peopleRes.error;
+  if (!roomRes.data) return null;
+  return { room: roomRes.data, participants: peopleRes.data ?? [] };
+}
+
+export async function joinRoom(roomId: string, nickname: string) {
+  const { data, error } = await getSupabase()
+    .rpc("join_room", { p_room_id: roomId, p_nickname: nickname })
+    .single<{ participant_id: string; character_id: CharacterId; already_joined: boolean }>();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMyCharacter(participantId: string, characterId: CharacterId) {
+  const { error } = await getSupabase()
+    .from("participants")
+    .update({ character_id: characterId })
+    .eq("id", participantId);
+  if (error) throw error;
+}

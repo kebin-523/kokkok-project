@@ -8,6 +8,7 @@ import { Toast, useToast } from "@/components/toast";
 import { DATE_RANGE_MAX_DAYS, NICKNAME_MAX, ROOM_NAME_MAX, type CharacterId } from "@/lib/constants";
 import { addDays, daysInclusive, formatKoreanDate } from "@/lib/date";
 import { ensureSignedIn, getSupabase } from "@/lib/supabase/client";
+import { errorMessage } from "@/lib/errors";
 
 type Created = {
   roomId: string;
@@ -71,6 +72,13 @@ export function CreateRoom({ today }: { today: string }) {
         .single<{ room_id: string; participant_id: string; character_id: CharacterId }>();
       if (error || !data) throw error ?? new Error("no data");
 
+      try {
+        // 다음에 다른 방에 들어갈 때 닉네임을 미리 채워 두려고 기억한다
+        localStorage.setItem("kokkok:nickname", nickname.trim());
+      } catch {
+        // 저장 못 해도 방 만들기는 성공이라 넘어간다
+      }
+
       setCreated({
         roomId: data.room_id,
         participantId: data.participant_id,
@@ -82,7 +90,7 @@ export function CreateRoom({ today }: { today: string }) {
       });
       window.scrollTo({ top: 0 });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "";
+      const message = errorMessage(err);
       console.error("[create_room]", err);
       setErrors({
         form: message.includes("date_in_past")
