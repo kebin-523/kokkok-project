@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Calendar, CircleAlert, Link as LinkIcon } from "lucide-react";
+import { BottomBar } from "@/components/bottom-bar";
 import { Button, buttonClass } from "@/components/button";
 import { CharacterSticker } from "@/components/character-sticker";
 import { Toast, useToast } from "@/components/toast";
@@ -361,14 +362,5 @@ function ErrorText({ id, children }: { id: string; children: ReactNode }) {
       <CircleAlert size={16} aria-hidden className="shrink-0" />
       {children}
     </p>
-  );
-}
-
-function BottomBar({ children }: { children: ReactNode }) {
-  // 하단 고정 버튼 영역 (DESIGN 4-2): L 버튼 + 위아래 space-3 + iOS 홈 바 영역
-  return (
-    <div className="sticky bottom-0 z-10 bg-surface px-gutter pt-3 pb-[calc(var(--space-3)+env(safe-area-inset-bottom))] shadow-float">
-      {children}
-    </div>
   );
 }

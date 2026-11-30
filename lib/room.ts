@@ -18,6 +18,7 @@ export type Participant = {
   nickname: string;
   character_id: CharacterId;
   role: "host" | "guest";
+  availability_submitted_at: string | null;
   created_at: string;
 };
 
@@ -49,7 +50,7 @@ export async function fetchRoom(roomId: string): Promise<{ room: Room; participa
       .maybeSingle<Room>(),
     supabase
       .from("participants")
-      .select("id, user_id, nickname, character_id, role, created_at")
+      .select("id, user_id, nickname, character_id, role, availability_submitted_at, created_at")
       .eq("room_id", roomId)
       .order("created_at", { ascending: true })
       .returns<Participant[]>(),

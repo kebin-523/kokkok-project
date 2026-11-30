@@ -2,7 +2,9 @@
 
 import { use, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Calendar, CircleAlert, Link as LinkIcon } from "lucide-react";
+import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
+import { AvailabilityPicker } from "@/components/availability-picker";
 import { CharacterSheet } from "@/components/character-sheet";
 import { CharacterSticker } from "@/components/character-sticker";
 import { ParticipantList } from "@/components/participant-list";
@@ -138,11 +140,11 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
           <div className="pt-2">
             <StageIndicator current={currentStage(room)} />
           </div>
-          <main className="flex flex-1 flex-col gap-6 px-gutter pt-6 pb-10">
+          <main className="flex flex-1 flex-col">
             {justJoined && (
               <section
                 aria-label="내 캐릭터 안내"
-                className="flex items-center gap-4 rounded-lg bg-primary-subtle p-4"
+                className="mx-gutter mt-6 flex items-center gap-4 rounded-lg bg-primary-subtle p-4"
               >
                 <CharacterSticker characterId={me.character_id} participantId={me.id} nickname={me.nickname} size="l" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -155,11 +157,21 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
               </section>
             )}
 
-            {/* TODO: 화면 3 (가능한 시간 선택)이 이 자리에 들어온다 */}
-            <section className="flex flex-col gap-2 rounded-lg border border-border p-4">
-              <h2 className="text-title2">언제 만날 수 있어요?</h2>
-              <p className="text-body2 text-text-secondary">시간 고르는 화면을 준비하고 있어요.</p>
-            </section>
+            {currentStage(room) === "time" ? (
+              <AvailabilityPicker
+                room={room}
+                me={me}
+                participants={participants}
+                onSaved={load}
+                onToast={toast.show}
+              />
+            ) : (
+              // TODO: 화면 5 (코스 칸)부터 이 자리에 들어온다
+              <section className="mx-gutter mt-6 flex flex-col gap-2 rounded-lg border border-border p-4">
+                <h2 className="text-title2">시간이 정해졌어요</h2>
+                <p className="text-body2 text-text-secondary">장소 정하는 화면을 준비하고 있어요.</p>
+              </section>
+            )}
           </main>
           {sheetOpen && (
             <CharacterSheet
@@ -280,11 +292,11 @@ function JoinForm({ roomId, onJoined }: { roomId: string; onJoined: () => Promis
           )}
         </div>
       </div>
-      <div className="sticky bottom-0 z-10 bg-surface px-gutter pt-3 pb-[calc(var(--space-3)+env(safe-area-inset-bottom))] shadow-float">
+      <BottomBar>
         <Button type="submit" loading={submitting} className="w-full">
           들어가기
         </Button>
-      </div>
+      </BottomBar>
     </form>
   );
 }
