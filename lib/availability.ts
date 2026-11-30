@@ -38,3 +38,38 @@ export async function saveAvailability(roomId: string, selected: Set<string>) {
   const { error } = await getSupabase().rpc("save_availability", { p_room_id: roomId, p_items: items });
   if (error) throw error;
 }
+
+export type AvailabilityRow = { participant_id: string; date: string; chip: PartChip };
+
+/** 방 전체 가능 시간 (방 참여자만 읽을 수 있음 · 화면 4 히트맵) */
+export async function fetchRoomAvailabilities(roomId: string): Promise<AvailabilityRow[]> {
+  const { data, error } = await getSupabase()
+    .from("availabilities")
+    .select("participant_id, date, chip")
+    .eq("room_id", roomId)
+    .returns<AvailabilityRow[]>();
+  if (error) throw error;
+  return data ?? [];
+}
+
+/**
+ * 날짜 × chip별 가능한 참여자 id 목록. 하루 종일은 그날 오전·오후·저녁이 다 있는 사람 (DB.md 6장)
+ * 키: 'YYYY-MM-DD|chip'
+ */
+export function availableByCell(rows: AvailabilityRow[]): Map<string, Set<string>> {
+  const cells = new Map<string, Set<string>>();
+  const add = (key: string, pid: string) => {
+    if (!cells.has(key)) cells.set(key, new Set());
+    cells.get(key)!.add(pid);
+  };
+  rows.forEach((r) => add(`${r.date}|${r.chip}`, r.participant_id));
+
+  const dates = new Set(rows.map((r) => r.date));
+  dates.forEach((date) => {
+    const parts = PART_CHIPS.map((c) => cells.get(`${date}|${c}`) ?? new Set<string>());
+    parts[0].forEach((pid) => {
+      if (parts.every((set) => set.has(pid))) add(`${date}|all_day`, pid);
+    });
+  });
+  return cells;
+}

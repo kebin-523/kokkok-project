@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useCallback, useEffect, useState, type FormEvent } from "react";
-import { Calendar, CircleAlert, Link as LinkIcon } from "lucide-react";
+import { Calendar, CircleAlert, Clock, Link as LinkIcon } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/button";
 import { AvailabilityPicker } from "@/components/availability-picker";
@@ -9,9 +9,10 @@ import { CharacterSheet } from "@/components/character-sheet";
 import { CharacterSticker } from "@/components/character-sticker";
 import { ParticipantList } from "@/components/participant-list";
 import { StageIndicator } from "@/components/stage-indicator";
+import { TimeHeatmap } from "@/components/time-heatmap";
 import { Toast, useToast } from "@/components/toast";
 import { NICKNAME_MAX, type CharacterId } from "@/lib/constants";
-import { formatKoreanDate } from "@/lib/date";
+import { formatKoreanDate, formatKoreanTime } from "@/lib/date";
 import { currentStage, fetchRoom, joinRoom, updateMyCharacter, type Participant, type Room } from "@/lib/room";
 import { ensureSignedIn } from "@/lib/supabase/client";
 import { errorMessage } from "@/lib/errors";
@@ -30,6 +31,7 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
   const [justJoined, setJustJoined] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [savingCharacter, setSavingCharacter] = useState(false);
+  const [tab, setTab] = useState<"mine" | "overlap" | null>(null);
   const toast = useToast();
 
   const load = useCallback(async () => {
@@ -88,6 +90,9 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
 
   const { room, participants, userId } = state;
   const me = participants.find((p) => p.user_id === userId) ?? null;
+  const isHost = me?.role === "host";
+  // 제안자 탭: 직접 고르기 전에는 내 시간을 냈으면 겹치는 시간, 아니면 내 시간을 먼저 보여준다
+  const hostTab = tab ?? (me?.availability_submitted_at ? "overlap" : "mine");
 
   async function saveCharacter(characterId: CharacterId) {
     if (!me) return;
@@ -158,24 +163,70 @@ export function RoomView({ params }: { params: Promise<{ id: string }> }) {
             )}
 
             {currentStage(room) === "time" ? (
-              <AvailabilityPicker
-                room={room}
-                me={me}
-                participants={participants}
-                onSaved={load}
-                onToast={toast.show}
-              />
+              <>
+                {isHost && (
+                  // 제안자만: 내 시간 고르기(화면 3) ↔ 겹치는 시간 보고 확정(화면 4)
+                  <div role="tablist" aria-label="시간 정하기" className="mx-gutter mt-6 flex rounded-md bg-gray-100 p-1">
+                    {(
+                      [
+                        ["mine", "내 시간"],
+                        ["overlap", "겹치는 시간"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="tab"
+                        id={`tab-${value}`}
+                        aria-selected={hostTab === value}
+                        aria-controls="time-panel"
+                        onClick={() => setTab(value)}
+                        className={`min-h-touch flex-1 rounded-sm text-body2 ${
+                          hostTab === value
+                            ? "bg-surface font-semibold text-primary shadow-card"
+                            : "text-text-secondary"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div
+                  id="time-panel"
+                  role={isHost ? "tabpanel" : undefined}
+                  aria-labelledby={isHost ? `tab-${hostTab}` : undefined}
+                  className="flex flex-1 flex-col"
+                >
+                  {isHost && hostTab === "overlap" ? (
+                    <TimeHeatmap room={room} participants={participants} onConfirmed={load} onToast={toast.show} />
+                  ) : (
+                    <AvailabilityPicker
+                      room={room}
+                      me={me}
+                      participants={participants}
+                      onSaved={load}
+                      onToast={toast.show}
+                    />
+                  )}
+                </div>
+              </>
             ) : (
               // TODO: 화면 5 (코스 칸)부터 이 자리에 들어온다
               <section className="mx-gutter mt-6 flex flex-col gap-2 rounded-lg border border-border p-4">
                 <h2 className="text-title2">시간이 정해졌어요</h2>
+                {room.confirmed_date && room.confirmed_chip && room.confirmed_start_time && (
+                  <p className="flex items-center gap-1 text-body1 font-semibold tabular-nums">
+                    <Clock size={20} aria-hidden className="shrink-0 text-primary" />
+                    {formatKoreanDate(room.confirmed_date)} {formatKoreanTime(room.confirmed_start_time)}부터
+                  </p>
+                )}
                 <p className="text-body2 text-text-secondary">장소 정하는 화면을 준비하고 있어요.</p>
               </section>
             )}
           </main>
           {sheetOpen && (
             <CharacterSheet
-              open
               me={me}
               participants={participants}
               saving={savingCharacter}

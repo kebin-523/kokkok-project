@@ -76,3 +76,13 @@ export async function updateMyCharacter(participantId: string, characterId: Char
     .eq("id", participantId);
   if (error) throw error;
 }
+
+export async function confirmTime(roomId: string, date: string, chip: TimeChip, startTime: string) {
+  const { error } = await getSupabase().rpc("confirm_time", {
+    p_room_id: roomId,
+    p_date: date,
+    p_chip: chip,
+    p_start_time: startTime,
+  });
+  if (error) throw error;
+}
